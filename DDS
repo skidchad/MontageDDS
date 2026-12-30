@@ -1,1657 +1,187 @@
--- made by skidchad
-
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local StarterGui = game:GetService("StarterGui")
-local SoundService = game:GetService("SoundService")
-local ContentProvider = game:GetService("ContentProvider")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
-
-local localPlayer = Players.LocalPlayer
-local playerGui = localPlayer:WaitForChild("PlayerGui")
-
-if typeof(_G.MotorMontageCleanup) == "function" then
-	pcall(_G.MotorMontageCleanup)
+By skidchad
+local Players=game:GetService("Players")
+local RunService=game:GetService("RunService")
+local UIS=game:GetService("UserInputService")
+local TweenService=game:GetService("TweenService")
+local StarterGui=game:GetService("StarterGui")
+local SoundService=game:GetService("SoundService")
+local ContentProvider=game:GetService("ContentProvider")
+local player=Players.LocalPlayer
+local pg=player:WaitForChild("PlayerGui")
+if type(_G.MotorMontageCleanup)=="function" then pcall(_G.MotorMontageCleanup) end
+local connections={}
+local function hook(signal,fn) local c=signal:Connect(fn);table.insert(connections,c);return c end
+local Config={shotDuration=4.4,smoothness=.13,barHeight=.11,baseFov=56,dutchTilt=4,elevationOffset=0,elevationStep=2,hardCut=false,enableFovPulse=true,hideOwnCharacter=false,hideBarsDuringRec=false,vehicleSearchRadius=75}
+local State={active=false,minimized=false,barsVisible=false,savedBars=false,savedPanel=true,savedFov=70,playersHidden=false,shapeIndex=1,shotIndex=1,elapsed=0,pickedPos=nil,pickedYaw=0,lockedVehicle=nil,activeSpeedKey="dir",shuffle=false,picked={}}
+local Theme={bg=Color3.fromRGB(12,14,20),surface=Color3.fromRGB(19,23,33),elevated=Color3.fromRGB(27,33,47),stroke=Color3.fromRGB(52,66,94),text=Color3.fromRGB(242,247,255),muted=Color3.fromRGB(148,166,196),accent=Color3.fromRGB(0,210,255),primary=Color3.fromRGB(0,136,224),success=Color3.fromRGB(28,152,108),danger=Color3.fromRGB(164,48,60),amber=Color3.fromRGB(184,114,28),purple=Color3.fromRGB(126,48,166)}
+local STUD_UNIT=6
+local SHAPES={{"1x1",1,1},{"1x2",1,2},{"2x2",2,2},{"2x3",2,3},{"3x3",3,3},{"4x4",4,4},{"5x5",5,5},{"6x6",6,6},{"8x8",8,8},{"10x10",10,10},{"12x12",12,12},{"Strip 2x10",2,10},{"Circle",3.5,3.5,true},{"MegaCircle",9,9,true}}
+local function corner(o,r) local c=Instance.new("UICorner");c.CornerRadius=UDim.new(0,r);c.Parent=o end
+local function gradient(o,a,b,rotation) local g=Instance.new("UIGradient");g.Color=ColorSequence.new(a,b);g.Rotation=rotation or 90;g.Parent=o end
+for _,v in ipairs(pg:GetChildren()) do if v.Name=="MotorMontage_UI" then v:Destroy() end end
+for _,v in ipairs(workspace:GetChildren()) do if v.Name=="MotorMontage_SpotMarker" then v:Destroy() end end
+local gui=Instance.new("ScreenGui");gui.Name="MotorMontage_UI";gui.ResetOnSpawn=false;gui.IgnoreGuiInset=true;gui.DisplayOrder=120;gui.Parent=pg
+local function bar(y) local f=Instance.new("Frame");f.Size=UDim2.new(1,0,Config.barHeight,0);f.Position=UDim2.new(0,0,y,0);f.BackgroundColor3=Color3.new(0,0,0);f.BorderSizePixel=0;f.Parent=gui;return f end
+local topBar=bar(-Config.barHeight);local bottomBar=bar(1)
+local panel=Instance.new("Frame");panel.Name="StudioPanel";panel.Size=UDim2.fromOffset(320,442);panel.Position=UDim2.fromOffset(20,84);panel.BackgroundColor3=Theme.bg;panel.BorderSizePixel=0;panel.Active=true;panel.ClipsDescendants=true;panel.Parent=gui;corner(panel,12)
+local stroke=Instance.new("UIStroke");stroke.Color=Theme.accent;stroke.Thickness=1.6;stroke.Parent=panel;gradient(stroke,Theme.accent,Theme.purple,45)
+local header=Instance.new("Frame");header.Size=UDim2.new(1,0,0,48);header.BackgroundColor3=Theme.surface;header.BorderSizePixel=0;header.Parent=panel
+local function label(parent,text,x,y,w,h,size,color) local l=Instance.new("TextLabel");l.Size=UDim2.fromOffset(w,h);l.Position=UDim2.fromOffset(x,y);l.BackgroundTransparency=1;l.TextXAlignment=Enum.TextXAlignment.Left;l.Font=Enum.Font.GothamMedium;l.TextSize=size or 11;l.TextColor3=color or Theme.text;l.Text=text;l.Parent=parent;return l end
+local title=label(header,"MOTOR MONTAGE // PRO",30,7,185,18,13);title.Font=Enum.Font.GothamBold
+local status=label(header,"Ready | [M] Record",30,26,210,15,10,Theme.muted)
+local dot=Instance.new("Frame");dot.Size=UDim2.fromOffset(9,9);dot.Position=UDim2.fromOffset(14,20);dot.BackgroundColor3=Theme.accent;dot.Parent=header;corner(dot,9)
+local function button(parent,text,x,y,w,h,color) local b=Instance.new("TextButton");b.Size=UDim2.fromOffset(w,h);b.Position=UDim2.fromOffset(x,y);b.BackgroundColor3=color or Theme.elevated;b.BorderSizePixel=0;b.TextColor3=Theme.text;b.Font=Enum.Font.GothamBold;b.TextSize=11;b.Text=text;b.AutoButtonColor=true;b.Parent=parent;corner(b,7);gradient(b,Color3.new(1,1,1),Color3.fromRGB(195,200,215));return b end
+local minBtn=button(header,"-",280,9,30,30);local unload=button(header,"Unload",222,9,52,30,Theme.danger)
+local line=Instance.new("Frame");line.Size=UDim2.new(1,0,0,2);line.Position=UDim2.new(0,0,1,-2);line.BorderSizePixel=0;line.Parent=header;gradient(line,Theme.accent,Theme.purple,0)
+local tabBar=Instance.new("Frame");tabBar.Size=UDim2.new(1,-20,0,28);tabBar.Position=UDim2.fromOffset(10,56);tabBar.BackgroundColor3=Theme.surface;tabBar.Parent=panel;corner(tabBar,8)
+local tabs, pages={},{}
+for i,name in ipairs({"Main","Camera","Spot","Scenes"}) do local b=button(tabBar,name,2+(i-1)*75,2,71,24);local page=Instance.new("Frame");page.Size=UDim2.new(1,-20,1,-96);page.Position=UDim2.fromOffset(10,90);page.BackgroundTransparency=1;page.Visible=i==1;page.Parent=panel;tabs[i]=b;pages[i]=page;hook(b.MouseButton1Click,function() for j,p in ipairs(pages) do p.Visible=j==i;tabs[j].BackgroundColor3=j==i and Theme.elevated or Theme.surface end end) end
+local main,camPage,spotPage,scenePage=table.unpack(pages)
+local function slider(parent,name,y,lo,hi,initial,fmt,callback)
+ local lbl=label(parent,"",0,y,300,16,11);local track=Instance.new("Frame");track.Size=UDim2.fromOffset(300,10);track.Position=UDim2.fromOffset(0,y+20);track.BackgroundColor3=Theme.surface;track.Parent=parent;corner(track,9)
+ local fill=Instance.new("Frame");fill.BackgroundColor3=Theme.accent;fill.Size=UDim2.fromScale(0,1);fill.Parent=track;corner(fill,9)
+ local hit=Instance.new("TextButton");hit.Text="";hit.BackgroundTransparency=1;hit.Size=UDim2.fromOffset(300,30);hit.Position=UDim2.fromOffset(0,y+12);hit.Parent=parent
+ local function set(v,fire) v=math.clamp(v,lo,hi);fill.Size=UDim2.fromScale((v-lo)/(hi-lo),1);lbl.Text=string.format(fmt,name,v);if fire then callback(v) end end
+ local dragging=false;hook(hit.InputBegan,function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=true;set(lo+(hi-lo)*(i.Position.X-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),true) end end)
+ hook(UIS.InputChanged,function(i) if dragging and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then set(lo+(hi-lo)*(i.Position.X-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),true) end end)
+ hook(UIS.InputEnded,function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=false end end);set(initial,false);return function(v) set(v,false) end
 end
-
--- ---------------------------------------------------------------------------
--- Connection & Instance Bag (prevents leaks on re-execution)
--- ---------------------------------------------------------------------------
-type CleanupEntry = RBXScriptConnection | Instance | (() -> ())
-
-local Bag = {}
-Bag.__index = Bag
-
-function Bag.new()
-	return setmetatable({ _items = {} :: { CleanupEntry } }, Bag)
+local startBtn=button(main,"Start Montage [M]",0,0,198,36,Theme.primary);local unlock=button(main,"Unlock [X]",206,0,94,36,Theme.danger)
+local phonkPreset=button(main,"Phonk",0,46,95,28,Theme.purple);local cleanPreset=button(main,"Clean",102,46,95,28,Theme.primary);local beatPreset=button(main,"Beat Cut",205,46,95,28,Theme.amber)
+local slow=button(main,"Slow",0,84,71,28);local med=button(main,"Medium",76,84,71,28);local norm=button(main,"Normal",152,84,71,28);local director=button(main,"Director",228,84,72,28,Theme.success)
+local hideBtn=button(main,"Hide Players: OFF [H]",0,124,146,32);local barsBtn=button(main,"Bars Preview [B]",154,124,146,32)
+local nextBtn=button(main,"Next Shot [N]",0,164,146,32);local cutBtn=button(main,"Cut: Smooth",154,164,146,32);local recBars=button(main,"REC Bars: ON [C]",0,204,300,32)
+local hint=label(main,"C: REC bars | B: Bars | M: Start/Stop\nG: Spot | V: Vehicle | R: Shape | T/Y/U: Y",0,245,300,44,10,Theme.muted);hint.TextWrapped=true
+local musicBtn=button(main,"Phonk Music: OFF",0,294,300,32)
+local setDur=slider(camPage,"Shot Time",4,.9,8,Config.shotDuration,"%s: %.1fs",function(v)Config.shotDuration=v end)
+local setSmooth=slider(camPage,"Smoothness",60,.04,.7,Config.smoothness,"%s: %.2f",function(v)Config.smoothness=v end)
+local setFov=slider(camPage,"Base FOV",116,35,95,Config.baseFov,"%s: %.0f",function(v)Config.baseFov=v end)
+local setTilt=slider(camPage,"Dutch Tilt",172,0,22,Config.dutchTilt,"%s: %.1f",function(v)Config.dutchTilt=v end)
+local spotBtn=button(spotPage,"Pick Spot [G]",0,0,146,34);local vehicleBtn=button(spotPage,"Lock Vehicle [V]",154,0,146,34,Theme.amber)
+local shapeBtn=button(spotPage,"Shape: 1x1 [R]",0,42,300,34);local upBtn=button(spotPage,"Up +Y [T]",0,86,96,32);local downBtn=button(spotPage,"Down -Y [Y]",102,86,96,32);local resetY=button(spotPage,"Reset Y [U]",204,86,96,32)
+local rebuildMarker
+local setElevation=slider(spotPage,"Elevation (Y)",132,-30,60,0,"%s: %+.1f studs",function(v)Config.elevationOffset=v;if rebuildMarker then rebuildMarker() end end)
+local function sync() startBtn.Text=State.active and "Stop Montage [M]" or "Start Montage [M]";startBtn.BackgroundColor3=State.active and Theme.danger or Theme.primary;dot.BackgroundColor3=State.active and Theme.danger or Theme.accent;hideBtn.Text=State.playersHidden and "Hide Players: ON [H]" or "Hide Players: OFF [H]";hideBtn.BackgroundColor3=State.playersHidden and Theme.success or Theme.elevated;cutBtn.Text=Config.hardCut and "Cut: HARD BEAT" or "Cut: Smooth";recBars.Text=Config.hideBarsDuringRec and "REC Bars: OFF [C]" or "REC Bars: ON [C]";shapeBtn.Text="Shape: "..SHAPES[State.shapeIndex][1].." [R]";for k,b in pairs({slow=slow,med=med,norm=norm,dir=director}) do b.BackgroundColor3=State.activeSpeedKey==k and Theme.success or Theme.elevated end end
+local scale=Instance.new("UIScale");scale.Parent=panel
+local function fit() local v=workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280,720);scale.Scale=math.clamp(math.min(v.X/360,(v.Y-24)/442),.55,1);panel.Position=UDim2.fromOffset(math.clamp(panel.Position.X.Offset,0,math.max(0,v.X-320*scale.Scale)),math.clamp(panel.Position.Y.Offset,0,math.max(0,v.Y-442*scale.Scale))) end
+fit();if workspace.CurrentCamera then hook(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"),fit) end
+local dragStart,startPos,dragging=nil,nil,false
+hook(header.InputBegan,function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=true;dragStart=i.Position;startPos=panel.Position end end)
+hook(UIS.InputChanged,function(i) if dragging and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then local d=i.Position-dragStart;panel.Position=UDim2.fromOffset(startPos.X.Offset+d.X,startPos.Y.Offset+d.Y);fit() end end)
+hook(UIS.InputEnded,function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then dragging=false end end)
+hook(minBtn.MouseButton1Click,function()State.minimized=not State.minimized;minBtn.Text=State.minimized and "+" or "-";TweenService:Create(panel,TweenInfo.new(.2),{Size=UDim2.fromOffset(320,State.minimized and 48 or 442)}):Play() end)
+local function setBars(show)State.barsVisible=show;local h=Config.barHeight;TweenService:Create(topBar,TweenInfo.new(.28),{Position=UDim2.new(0,0,show and 0 or -h,0)}):Play();TweenService:Create(bottomBar,TweenInfo.new(.28),{Position=UDim2.new(0,0,show and 1-h or 1,0)}):Play() end
+local savedGui,savedCore,savedProps,hiddenParts={},{},{},{}
+local function restoreProps()for i=#savedProps,1,-1 do pcall(savedProps[i]);savedProps[i]=nil end end
+local function override(o,prop,val) local ok,old=pcall(function()return o[prop] end);if ok then pcall(function()o[prop]=val end);table.insert(savedProps,function()if o.Parent then o[prop]=old end end) end end
+local function montageUI(hide)
+ if hide then for _,g in ipairs(pg:GetChildren()) do if g:IsA("ScreenGui") and g~=gui then savedGui[g]=g.Enabled;g.Enabled=false end end;for _,kind in ipairs({Enum.CoreGuiType.PlayerList,Enum.CoreGuiType.Health,Enum.CoreGuiType.Backpack,Enum.CoreGuiType.Chat,Enum.CoreGuiType.EmotesMenu}) do local ok,v=pcall(function()return StarterGui:GetCoreGuiEnabled(kind)end);if ok then savedCore[kind]=v;pcall(function()StarterGui:SetCoreGuiEnabled(kind,false)end)end end;pcall(function()StarterGui:SetCore("TopbarEnabled",false)end)
+ for _,v in ipairs(workspace:GetDescendants()) do if v:IsA("BillboardGui") then override(v,"Enabled",false) elseif v:IsA("Humanoid") then override(v,"DisplayDistanceType",Enum.HumanoidDisplayDistanceType.None);override(v,"HealthDisplayType",Enum.HumanoidHealthDisplayType.AlwaysOff) end end
+ else for g,v in pairs(savedGui) do if g.Parent then g.Enabled=v end end;table.clear(savedGui);for k,v in pairs(savedCore) do pcall(function()StarterGui:SetCoreGuiEnabled(k,v)end)end;table.clear(savedCore);pcall(function()StarterGui:SetCore("TopbarEnabled",true)end);restoreProps() end
 end
-
-function Bag:Add<T>(item: T): T
-	table.insert(self._items, item :: any)
-	return item
+local hideConnections={}
+local function clearHideConnections()for _,c in ipairs(hideConnections) do c:Disconnect()end;table.clear(hideConnections)end
+local function isBikePart(inst,char) local p=inst;while p and p~=char do if p:IsA("VehicleSeat") or (p:IsA("Model") and p:FindFirstChildWhichIsA("VehicleSeat",true)) then return true end;p=p.Parent end;return false end
+local function hideInstance(v)if hiddenParts[v] or not v.Parent then return end;local char=v:FindFirstAncestorOfClass("Model");if char and isBikePart(v,char) then return end;if v:IsA("BasePart") then local old=v.LocalTransparencyModifier;hiddenParts[v]=function()v.LocalTransparencyModifier=old end;v.LocalTransparencyModifier=1 elseif v:IsA("Decal") or v:IsA("Texture") then local old=v.Transparency;hiddenParts[v]=function()v.Transparency=old end;v.Transparency=1 elseif v:IsA("ParticleEmitter") or v:IsA("Beam") or v:IsA("Highlight") or v:IsA("BillboardGui") then local old=v.Enabled;hiddenParts[v]=function()v.Enabled=old end;v.Enabled=false end end
+local function hideChar(char)if char==player.Character and not Config.hideOwnCharacter then return end;for _,v in ipairs(char:GetDescendants()) do hideInstance(v) end;table.insert(hideConnections,char.DescendantAdded:Connect(hideInstance))end
+local function setPlayersHidden(on)State.playersHidden=on;clearHideConnections();if on then for _,p in ipairs(Players:GetPlayers()) do if p.Character then hideChar(p.Character)end;table.insert(hideConnections,p.CharacterAdded:Connect(hideChar))end;table.insert(hideConnections,Players.PlayerAdded:Connect(function(p)table.insert(hideConnections,p.CharacterAdded:Connect(hideChar))end))
+ for _,v in ipairs(workspace:GetDescendants()) do if v:IsA("Humanoid") and v.Parent and v.Parent:IsA("Model") and not Players:GetPlayerFromCharacter(v.Parent) and not v.Parent:FindFirstChildWhichIsA("VehicleSeat",true) then hideChar(v.Parent)end end
+ else for v,restore in pairs(hiddenParts) do if v.Parent then pcall(restore)end end;table.clear(hiddenParts)end;sync()end
+local function bounds(container) local anchor=container:IsA("Model") and (container.PrimaryPart or container:FindFirstChildWhichIsA("VehicleSeat",true)) or (container:IsA("BasePart") and container or nil);local mn=Vector3.new(math.huge,math.huge,math.huge);local mx=Vector3.new(-math.huge,-math.huge,-math.huge);local parts=container:IsA("BasePart") and {container} or container:GetDescendants();for _,v in ipairs(parts) do if v:IsA("BasePart") then local a=v.Position-v.Size/2;local b=v.Position+v.Size/2;mn=Vector3.new(math.min(mn.X,a.X),math.min(mn.Y,a.Y),math.min(mn.Z,a.Z));mx=Vector3.new(math.max(mx.X,b.X),math.max(mx.Y,b.Y),math.max(mx.Z,b.Z));anchor=anchor or v end end;if not anchor then return nil end;local f=anchor.CFrame.LookVector;local flat=Vector3.new(f.X,0,f.Z);if flat.Magnitude<.01 then flat=Vector3.new(0,0,-1)end;local c=(mn+mx)/2;return anchor,mx-mn,CFrame.lookAt(c,c+flat.Unit)end
+local function vehicle(hit) local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid");if hum and hum.SeatPart then hit=hum.SeatPart end;local v=hit;while v and v~=workspace do if v:IsA("VehicleSeat") or (v:IsA("Model") and v:FindFirstChildWhichIsA("VehicleSeat",true)) then local model=v:IsA("Model") and v or (v:FindFirstAncestorOfClass("Model") or v);local a,size,cf=bounds(model);if a then return {model=model,anchor=a,size=size,cframe=cf}end end;v=v.Parent end end
+local function fitShape(veh)local cols=math.ceil(veh.size.X/STUD_UNIT);local rows=math.ceil(veh.size.Z/STUD_UNIT);local best,area=1,math.huge;for i,s in ipairs(SHAPES) do if not s[4] and s[2]>=cols and s[3]>=rows and s[2]*s[3]<area then best=i;area=s[2]*s[3]end end;State.shapeIndex=best;sync()end
+local function anchor()local v=State.lockedVehicle;if v and v.anchor.Parent then local _,_,cf=bounds(v.model or v.anchor);return cf and cf+Vector3.new(0,Config.elevationOffset,0)end;if State.pickedPos then local pos=State.pickedPos+Vector3.new(0,1.5+Config.elevationOffset,0);return CFrame.lookAt(pos,pos+Vector3.new(-math.sin(State.pickedYaw),0,-math.cos(State.pickedYaw)))end end
+local marker
+rebuildMarker=function()local cf=anchor();if marker then marker:Destroy();marker=nil end;if not cf then return end;local s=SHAPES[State.shapeIndex];local p=Instance.new("Part");p.Name="MotorMontage_SpotMarker";p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.Material=Enum.Material.Neon;p.Color=State.lockedVehicle and Color3.fromRGB(255,175,20) or Theme.accent;p.Transparency=State.active and 1 or .55;if s[4] then p.Shape=Enum.PartType.Cylinder;p.Size=Vector3.new(.25,s[2]*STUD_UNIT,s[2]*STUD_UNIT);p.CFrame=CFrame.new(cf.Position)*CFrame.Angles(0,0,math.rad(90))else p.Size=Vector3.new(s[2]*STUD_UNIT,.25,s[3]*STUD_UNIT);p.CFrame=CFrame.new(cf.Position)*cf.Rotation end;p.Parent=workspace;marker=p end
+local function pickSpot()local camera=workspace.CurrentCamera;if not camera then return end;local mp=UIS:GetMouseLocation();local ray=camera:ViewportPointToRay(mp.X,mp.Y);local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;local excludes={};if marker then table.insert(excludes,marker)end;if player.Character then table.insert(excludes,player.Character)end;params.FilterDescendantsInstances=excludes;local hit=workspace:Raycast(ray.Origin,ray.Direction*2000,params);if not hit then status.Text="No surface hit";return end;local veh=vehicle(hit.Instance);if veh then State.lockedVehicle=veh;State.pickedPos=veh.cframe.Position;fitShape(veh);status.Text="Locked: "..veh.model.Name else State.lockedVehicle=nil;State.pickedPos=hit.Position;local f=camera.CFrame.LookVector;State.pickedYaw=math.atan2(-f.X,-f.Z);status.Text="Spot picked"end;rebuildMarker()end
+local function lockVehicle()local cam=workspace.CurrentCamera;local root=player.Character and player.Character:FindFirstChild("HumanoidRootPart");local origin=State.pickedPos or (root and root.Position) or (cam and cam.CFrame.Position) or Vector3.zero;local best,dist=nil,Config.vehicleSearchRadius;for _,v in ipairs(workspace:GetDescendants()) do if v:IsA("VehicleSeat") then local d=(v.Position-origin).Magnitude;if d<dist then local found=vehicle(v);if found then best=found;dist=d end end end end;if not best then status.Text="No vehicle in radius";return end;State.lockedVehicle=best;State.pickedPos=best.cframe.Position;fitShape(best);rebuildMarker();status.Text="Locked: "..best.model.Name end
+local SHOTS={}
+local function shot(name,f0,f1,tilt,fn)table.insert(SHOTS,{name=name,fovMin=f0,fovMax=f1,tiltScale=tilt,eval=fn})end
+local function radius(s)return math.max(s[2],s[3])*STUD_UNIT*.62+5 end
+shot("Headlight Macro",-10,4,-.8,function(cf,t,s)local f=s[3]*STUD_UNIT*.45+3.2-t*1.4;return CFrame.lookAt(cf.Position+cf.LookVector*f+cf.RightVector*(1.8-t*3.6)+Vector3.new(0,.7,0),cf.Position+Vector3.new(0,.5,0))end)
+shot("Low Roller",6,-6,1,function(cf,t,s)local r=radius(s)*.9;local a=math.rad(-50+t*140);return CFrame.lookAt(cf.Position+Vector3.new(math.cos(a)*r,.85,math.sin(a)*r),cf.Position+Vector3.new(0,.55,0))end)
+shot("Rear Exhaust",8,-8,.7,function(cf,t,s)local d=s[3]*STUD_UNIT*.5+4.2+t*2.8;return CFrame.lookAt(cf.Position-cf.LookVector*d+cf.RightVector*(s[2]*STUD_UNIT*.4*(1-t*2))+Vector3.new(0,.65+t*.4,0),cf.Position+Vector3.new(0,.4,0))end)
+shot("Side Whip",-8,10,-1,function(cf,t,s)local w=s[2]*STUD_UNIT*.55+4;local d=s[3]*STUD_UNIT*.6;return CFrame.lookAt(cf.Position+cf.RightVector*w+cf.LookVector*(-d+t*d*2)+Vector3.new(0,1,0),cf.Position)end)
+shot("Drone Reveal",6,-8,.3,function(cf,t,s)local r=radius(s);local a=math.rad(35+t*85);return CFrame.lookAt(cf.Position+Vector3.new(math.cos(a)*(r*1.6-t*r*.7),math.max(11,r*.95)-t*r*.6,math.sin(a)*(r*1.6-t*r*.7)),cf.Position)end)
+shot("Dutch Orbit",-4,6,1.2,function(cf,t,s)local r=radius(s)*.85;local a=math.rad(120+t*180);return CFrame.lookAt(cf.Position+Vector3.new(math.cos(a)*r,2.2-t,math.sin(a)*r),cf.Position+Vector3.new(0,.6,0))end)
+for _,d in ipairs({{"Left Zoom In",-1},{"Right Zoom In",1}}) do local name,side=d[1],d[2];shot(name,6,-18,0,function(cf,t,s)local dist=s[2]*STUD_UNIT*.5+10-t*6.5;return CFrame.lookAt(cf.Position+cf.RightVector*(side*dist)+Vector3.new(0,1,0),cf.Position+Vector3.new(0,.3,0))end)end
+for _,d in ipairs({{"Front Push In",1,false},{"Rear Push In",-1,false},{"Front Pull Out",1,true},{"Rear Pull Out",-1,true}}) do local name,side,pull=d[1],d[2],d[3];shot(name,pull and -12 or 4,pull and 6 or -12,side*.3,function(cf,t,s)local dist=s[3]*STUD_UNIT*.5+(pull and 4+t*9 or 12-t*8);return CFrame.lookAt(cf.Position+cf.LookVector*(side*dist)+Vector3.new(0,1.1,0),cf.Position+Vector3.new(0,.4,0))end)end
+shot("Wheel Close-Up",-14,-8,.5,function(cf,t,s)local target=cf.Position+cf.LookVector*(s[3]*STUD_UNIT*.3-t*1.2)-Vector3.new(0,.8,0);return CFrame.lookAt(target+cf.RightVector*(s[2]*STUD_UNIT*.5+2.5)+Vector3.new(0,.3,0),target)end)
+shot("Low Hero",4,-4,.4,function(cf,t,s)return CFrame.lookAt(cf.Position+cf.LookVector*(s[3]*STUD_UNIT*.5+4)+cf.RightVector*(-3+t*6)-Vector3.new(0,.9,0),cf.Position+Vector3.new(0,1,0))end)
+shot("Rider POV",16,22,0,function(cf,t,s)local eye=cf.Position-cf.LookVector*(1.6-t*.6)+Vector3.new(0,2.8,0);return CFrame.lookAt(eye,cf.Position+cf.LookVector*20)end)
+shot("Top Down",6,-8,0,function(cf,t,s)return CFrame.lookAt(cf.Position+Vector3.new(0,math.max(12,radius(s)*1.4)-t*3,0)-cf.LookVector*1.5,cf.Position)end)
+-- TikTok pack: ORBIT rows = name, angle0, angle1, distance0, distance1, height0, height1, fov0, fov1, roll0, roll1, effect
+local ORBIT={
+{"Front Orbit L",35,-35,7,7,1,1,0,0,0,0},{"Front Orbit R",-35,35,7,7,1,1,0,0,0,0},{"Rear Orbit L",145,215,7,7,1.5,1.5,0,0,0,0},{"Rear Orbit R",215,145,7,7,1.5,1.5,0,0,0,0},
+{"Full 360",0,360,8,8,1.5,1.5,0,0,0,0},{"Full 360 Low",180,-180,6,6,-.6,-.6,6,6,0,0},{"Full 360 High",90,450,10,10,9,9,0,0,0,0},{"Corkscrew Up",0,220,7,9,-.5,8,4,-4,0,25},{"Corkscrew Down",220,0,9,6,9,0,-4,6,-25,0},
+{"Hero Rise",30,20,6,7,-1,4,4,-6,0,0},{"Crane Down",-40,-20,9,6,11,1,0,-4,0,0},{"Worm Eye",15,-15,4,5,-1,-1,14,8,0,0},{"Spin In",20,20,14,5,2,1,10,-6,180,0},{"Spin Out",160,160,5,14,1,3,-6,10,0,-180},
+{"Barrel Front",0,0,9,6,1,1,0,0,0,360},{"Barrel Rear",180,180,6,9,1.5,1.5,0,0,360,0},{"Roll Transition",90,110,8,8,1,1,0,0,-90,0},{"Dolly Zoom Front",0,0,12,12,1,1,-24,30,0,0,"dolly"},{"Dolly Zoom Rear",180,180,12,12,1.5,1.5,30,-24,0,0,"dolly"},
+{"Dolly Zoom Side",90,90,11,11,1,1,-22,32,0,0,"dolly"},{"Vertigo Orbit",-60,60,11,11,1.5,1.5,-20,28,0,0,"dolly"},{"Vertigo Low",40,40,9,9,-.7,-.7,28,-22,0,0,"dolly"},{"Snap Front",0,0,16,4,1.2,.8,4,-8,0,0,"snap"},
+{"Snap Side",90,90,16,4,1,.6,4,-8,0,0,"snap"},{"Snap Rear",180,180,16,4,2,1,4,-8,0,0,"snap"},{"Snap Twist",45,45,15,5,2,.5,6,-10,0,15,"snap"},{"Snap Orbit",-90,0,7,7,1,1,0,0,0,0,"snap"},
+{"Beat Bounce Front",0,0,9,9,1,1,-4,-4,0,0,"bounce"},{"Beat Bounce Side",90,90,9,9,.8,.8,-4,-4,0,0,"bounce"},{"Beat Bounce Orbit",110,250,9,9,1.5,1.5,0,0,0,0,"bounce"},{"Shake Front",-10,10,7,6,.5,.5,-2,-6,0,0,"shake"},
+{"Shake Exhaust",160,170,5,4,0,0,-4,-8,6,6,"shake"},{"Shake Low Orbit",60,130,6,6,-.7,-.7,2,2,-8,-8,"shake"},{"Bird Spiral",0,180,3,6,22,12,-6,6,0,90},{"Overhead Spin",180,180,.5,.5,14,11,0,-6,0,180},{"Far Telephoto",70,110,34,34,3,3,-30,-30,0,0}}
+local LINE={
+{"Flyby Right",4,1,14,4,1,-14,6,6,0,0},{"Flyby Left",-4,1,14,-4,1,-14,6,6,0,0},{"Overtake Right",5,1.5,-14,5,1.5,14,0,0,0,0},{"Overtake Left",-5,1.5,-14,-5,1.5,14,0,0,0,0},{"Asphalt Skim",2,-1,15,2,-1,3,10,0,0,0},
+{"Truck Slide R",-9,1,6,9,1,6,0,0,0,0},{"Truck Slide L",9,1,6,-9,1,6,0,0,0,0},{"Rear Slide R",-9,1,-6,9,1,-6,0,0,0,0},{"Rear Slide L",9,1,-6,-9,1,-6,0,0,0,0},{"Side Track Fwd",8,.5,-7,8,.5,7,-6,-6,0,0},
+{"Side Track Back",-8,.5,7,-8,.5,-7,-6,-6,0,0},{"Pedestal Up",6,-1,4,6,6,4,0,0,0,0},{"Pedestal Down",-6,7,4,-6,-.8,4,0,0,0,0},{"Jib Over",-8,2,0,8,8,0,0,0,0,0},{"Nose Dive",0,10,12,0,0,4,0,-8,0,0},
+{"Tail Lift",0,-.5,-4,0,9,-12,-6,4,0,0},{"Diagonal Push",12,6,12,3,.5,3,0,-10,0,0},{"Diagonal Pull",-3,.5,-3,-12,6,-12,-10,4,0,0},{"Chase Cam",0,3.5,-13,0,2,-6,6,12,0,0},{"Lead Cam",0,1,13,0,1,6,-4,4,0,0},
+{"Over Shoulder R",1.5,3.5,-4,1.5,3,-2,8,0,0,0},{"Over Shoulder L",-1.5,3.5,-4,-1.5,3,-2,8,0,0,0},{"Handlebar Detail",2,2.5,1,-2,2.5,1,-14,-14,0,0},{"Engine Detail",2,-.2,1.5,2,-.2,-1.5,-16,-16,0,0},
+{"Front Wheel Creep",3,-.8,4,2,-.8,2.5,-12,-18,0,0},{"Rear Wheel Creep",-3,-.8,-4,-2,-.8,-2.5,-12,-18,0,0},{"Tilted Flyby",5,0,12,-5,2,-12,10,10,-18,18},{"Shake Flyby",4,0,12,4,0,-12,8,8,0,0,"shake"},{"Snap Slide",-14,1,7,0,1,7,0,-8,0,0,"snap"},{"Bounce Chase",0,2,-9,0,2,-9,4,4,0,0,"bounce"}}
+local function mix(a,b,t)return a+(b-a)*t end
+local function addPack(d,mode)
+ local name=d[1];local f0,f1,r0,r1,fx;if mode=="orbit" then f0,f1,r0,r1,fx=table.unpack(d,8,12)else f0,f1,r0,r1,fx=table.unpack(d,8,12)end
+ local index=#SHOTS+1
+ shot(name,f0,f1,(r0==0 and r1==0) and (index%2==0 and .4 or -.4) or 0,function(cf,t,s)
+ local u=fx=="snap" and math.clamp((t-.4)/.15,0,1) or t;local hw=s[2]*STUD_UNIT*.5;local hd=s[3]*STUD_UNIT*.5;local pos
+ if mode=="orbit" then local a=math.rad(mix(d[2],d[3],u));local body=math.sqrt((hw*math.sin(a))^2+(hd*math.cos(a))^2);local dist=body+mix(d[4],d[5],u);if fx=="dolly" then local fov=math.clamp(Config.baseFov+mix(f0,f1,t),5,120);dist=math.max(body+2,(body+d[4])*math.tan(math.rad(Config.baseFov)/2)/math.tan(math.rad(fov)/2))end;pos=cf:PointToWorldSpace(Vector3.new(math.sin(a)*dist,mix(d[6],d[7],u),-math.cos(a)*dist))
+ else local x=mix(d[2],d[5],u);local z=mix(d[4],d[7],u);if d[2]*d[5]>=0 then x+=math.sign(d[2]~=0 and d[2] or d[5])*hw end;z+=math.clamp(z/4,-1,1)*hd;pos=cf:PointToWorldSpace(Vector3.new(x,mix(d[3],d[6],u),-z))end
+ local target=cf.Position+Vector3.new(0,.5,0);if fx=="bounce" then pos=pos:Lerp(target,math.abs(math.sin(t*math.pi*4))*.18)elseif fx=="shake" then local k=os.clock()*9;pos+=Vector3.new(math.noise(k,0),math.noise(0,k),math.noise(k,k))*.7 end
+ return CFrame.lookAt(pos,target)*CFrame.Angles(0,0,math.rad(mix(r0,r1,u))) end)
 end
-
-function Bag:Destroy()
-	for i = #self._items, 1, -1 do
-		local item = self._items[i]
-		if typeof(item) == "RBXScriptConnection" then
-			item:Disconnect()
-		elseif typeof(item) == "Instance" then
-			if item.Parent then
-				item:Destroy()
-			end
-		elseif type(item) == "function" then
-			pcall(item)
-		end
-		self._items[i] = nil
-	end
+for _,d in ipairs(ORBIT) do addPack(d,"orbit")end
+for _,d in ipairs(LINE) do addPack(d,"line")end
+-- Best 20 playlist; manual selections override it (maximum 20).
+local BEST={};for _,name in ipairs({"Headlight Macro","Low Roller","Rear Exhaust","Side Whip","Drone Reveal","Low Hero","Front Orbit R","Worm Eye","Hero Rise","Spin In","Barrel Front","Dolly Zoom Front","Dolly Zoom Side","Snap Front","Snap Side","Beat Bounce Orbit","Flyby Right","Asphalt Skim","Truck Slide R","Chase Cam"})do BEST[name]=true end
+local function playList()local list={};local picked=next(State.picked)~=nil;for i,v in ipairs(SHOTS) do if (picked and State.picked[i] or (not picked and BEST[v.name])) and #list<20 then table.insert(list,i)end end;return list end
+local function nextShot()local list=playList();if #list==0 then return State.shotIndex end;if State.shuffle and #list>1 then local choices={};for _,i in ipairs(list)do if i~=State.shotIndex then table.insert(choices,i)end end;if #choices>0 then return choices[math.random(#choices)]end end;for _,i in ipairs(list)do if i>State.shotIndex then return i end end;return list[1]end
+local allBtn=button(scenePage,"Play Best 20",0,0,146,30,Theme.primary);local shuffleBtn=button(scenePage,"Shuffle: OFF",154,0,146,30)
+local search=Instance.new("TextBox");search.Size=UDim2.fromOffset(300,30);search.Position=UDim2.fromOffset(0,36);search.BackgroundColor3=Theme.surface;search.TextColor3=Theme.text;search.PlaceholderColor3=Theme.muted;search.PlaceholderText="Search "..#SHOTS.." shots (snap, dolly, orbit...)";search.Font=Enum.Font.GothamMedium;search.TextSize=12;search.Text="";search.ClearTextOnFocus=false;search.Parent=scenePage;corner(search,8)
+local list=Instance.new("ScrollingFrame");list.Size=UDim2.new(1,0,1,-72);list.Position=UDim2.fromOffset(0,72);list.BackgroundTransparency=1;list.BorderSizePixel=0;list.ScrollBarThickness=4;list.ScrollBarImageColor3=Theme.accent;list.AutomaticCanvasSize=Enum.AutomaticSize.Y;list.CanvasSize=UDim2.new();list.Parent=scenePage
+local grid=Instance.new("UIGridLayout");grid.CellSize=UDim2.fromOffset(142,30);grid.CellPadding=UDim2.fromOffset(6,6);grid.SortOrder=Enum.SortOrder.LayoutOrder;grid.Parent=list
+local padding=Instance.new("UIPadding");padding.PaddingTop=UDim.new(0,2);padding.PaddingLeft=UDim.new(0,2);padding.PaddingBottom=UDim.new(0,2);padding.Parent=list
+local sceneButtons={}
+local function syncScenes()local n=0;for i,b in ipairs(sceneButtons) do local selected=State.picked[i]==true;b.BackgroundColor3=selected and Theme.success or Theme.elevated;if selected then n+=1 end end;allBtn.Text=n==0 and "Play Best 20" or ("Clear "..n.." Picked");shuffleBtn.Text=State.shuffle and "Shuffle: ON" or "Shuffle: OFF";shuffleBtn.BackgroundColor3=State.shuffle and Theme.success or Theme.elevated end
+for i,v in ipairs(SHOTS) do local b=button(list,v.name,0,0,142,30);b.LayoutOrder=i;b.TextTruncate=Enum.TextTruncate.AtEnd;sceneButtons[i]=b;hook(b.MouseButton1Click,function()State.picked[i]=not State.picked[i] or nil;syncScenes()end)end
+hook(allBtn.MouseButton1Click,function()table.clear(State.picked);syncScenes()end);hook(shuffleBtn.MouseButton1Click,function()State.shuffle=not State.shuffle;syncScenes()end)
+hook(search:GetPropertyChangedSignal("Text"),function()local q=search.Text:lower();for i,v in ipairs(SHOTS)do sceneButtons[i].Visible=v.name:lower():find(q,1,true)~=nil end;list.CanvasPosition=Vector2.zero end)
+-- Camera collision avoidance
+local Walls={radius=.7,pick=1,shot=0,angles={{0,0},{25,0},{-25,0},{50,1},{-50,1},{80,1.5},{-80,1.5},{0,5},{130,2},{-130,2},{180,2}}}
+local function ignored(part)if part==workspace.Terrain then return false end;if part.Transparency>.7 or part:IsA("VehicleSeat") then return true end;local m=part:FindFirstAncestorOfClass("Model");while m do if m:FindFirstChildOfClass("Humanoid") then return true end;if m:FindFirstChildWhichIsA("VehicleSeat",true) then return true end;m=m:FindFirstAncestorOfClass("Model")end;return false end
+local function cast(focus,target)local offset=target-focus;local len=offset.Magnitude;if len<.1 then return target,len end;local exclude={};if marker then table.insert(exclude,marker)end;if State.lockedVehicle and State.lockedVehicle.model then table.insert(exclude,State.lockedVehicle.model)end;local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;for _=1,15 do params.FilterDescendantsInstances=exclude;local hit=workspace:Spherecast(focus,Walls.radius,offset,params);if not hit then break end;if not ignored(hit.Instance) then return focus+offset.Unit*math.max(0,hit.Distance-.05),hit.Distance end;table.insert(exclude,hit.Instance)end;return target,len end
+local function solve(cf,goal)if Walls.shot~=State.shotIndex then Walls.shot=State.shotIndex;Walls.pick=1 end;local focus=cf.Position+Vector3.new(0,.6,0);local offset=goal.Position-focus;local function try(i)local a=Walls.angles[i];local target=focus+CFrame.Angles(0,math.rad(a[1]),0):VectorToWorldSpace(offset)+Vector3.new(0,a[2],0);local pos,dist=cast(focus,target);return pos,dist,dist>=(target-focus).Magnitude-.1 end;local pos,dist,clear=try(Walls.pick);local changed=false;if not clear then local best,bestPos,bestDist=Walls.pick,pos,dist;for i=1,#Walls.angles do if i~=Walls.pick then local p,d,ok=try(i);if ok then best,bestPos=i,p;break elseif d>bestDist+3 then best,bestPos,bestDist=i,p,d end end end;changed=best~=Walls.pick;Walls.pick=best;pos=bestPos end;if (pos-goal.Position).Magnitude<.01 then return goal,changed end;return CFrame.lookAt(pos,focus),changed end
+local music=Instance.new("Sound");music.Name="MotorMontage_Phonk";music.Looped=true;music.Volume=.8;music.Parent=SoundService
+local musicOn=false;local musicRequest=0;local IDS={"129098116998483","77701977147898","126132092368935","131866006114988"}
+local function setMusic(on)musicRequest+=1;local req=musicRequest;music:Stop();if not on then return end;task.spawn(function()for _,id in ipairs(IDS) do if req~=musicRequest then return end;music.SoundId="rbxassetid://"..id;pcall(function()ContentProvider:PreloadAsync({music})end);local started=os.clock();while not music.IsLoaded and os.clock()-started<4 do task.wait(.1)end;if req~=musicRequest then return end;if music.IsLoaded and music.TimeLength>0 then music.TimePosition=0;music:Play();return end end;status.Text="Phonk audio unavailable"end)end
+local renderConn=nil;local renderName="MotorMontageCam"
+local function stop()if not State.active then return end;State.active=false;setMusic(false);RunService:UnbindFromRenderStep(renderName);if renderConn then renderConn:Disconnect();renderConn=nil end;local camera=workspace.CurrentCamera;if camera then camera.CameraType=Enum.CameraType.Custom;camera.FieldOfView=State.savedFov;local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid");if hum then camera.CameraSubject=hum end end;setBars(State.savedBars);montageUI(false);panel.Visible=State.savedPanel;if marker then marker.Transparency=.55 end;status.Text="Unlocked | [RightShift]";sync()end
+local function start()if State.active then return end;local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid");if hum and hum.SeatPart then local veh=vehicle(hum.SeatPart);if veh then State.lockedVehicle=veh;State.pickedPos=veh.cframe.Position;fitShape(veh);rebuildMarker()end end;local cf=anchor();if not cf then pickSpot();cf=anchor();if not cf then return end end;local camera=workspace.CurrentCamera;if not camera then return end;local playlist=playList();if #playlist==0 then return end;State.active=true;State.shotIndex=State.shuffle and playlist[math.random(#playlist)] or playlist[1];State.elapsed=0;State.savedFov=camera.FieldOfView;State.savedBars=State.barsVisible;State.savedPanel=panel.Visible;panel.Visible=false;montageUI(true);setBars(not Config.hideBarsDuringRec);if marker then marker.Transparency=1 end;camera.CameraType=Enum.CameraType.Scriptable;local first=SHOTS[State.shotIndex];Walls.shot=0;local firstCF=solve(cf,first.eval(cf,0,SHAPES[State.shapeIndex]));local myCF=firstCF*CFrame.Angles(0,0,math.rad(Config.dutchTilt*first.tiltScale));local myFov=camera.FieldOfView;camera.CFrame=myCF;status.Text="REC: "..first.name;sync();setMusic(musicOn)
+ RunService:BindToRenderStep(renderName,Enum.RenderPriority.Last.Value+1,function()if State.active and workspace.CurrentCamera then workspace.CurrentCamera.CFrame=myCF;workspace.CurrentCamera.FieldOfView=myFov end end)
+ renderConn=RunService.RenderStepped:Connect(function(dt)dt=math.min(dt,.05);local current=workspace.CurrentCamera;if not current then stop();return end;current.CameraType=Enum.CameraType.Scriptable;local a=anchor();if not a then stop();return end;State.elapsed+=dt;local cut,repeated=false,false;if State.elapsed>=Config.shotDuration then State.elapsed=0;local previous=State.shotIndex;State.shotIndex=nextShot();cut=true;repeated=previous==State.shotIndex;status.Text="REC: "..SHOTS[State.shotIndex].name end;local t=math.clamp(State.elapsed/Config.shotDuration,0,1);local smoothT=t*t*(3-2*t);local sh=SHOTS[State.shotIndex];local safe,switched=solve(a,sh.eval(a,smoothT,SHAPES[State.shapeIndex]));local goal=safe*CFrame.Angles(0,0,math.rad(Config.dutchTilt*sh.tiltScale));local alpha=math.clamp(1-math.exp(-Config.smoothness*60*dt),0,1);myCF=(switched or repeated or (Config.hardCut and cut)) and goal or myCF:Lerp(goal,alpha);local safePos=cast(a.Position+Vector3.new(0,.6,0),myCF.Position);myCF=CFrame.new(safePos)*myCF.Rotation;current.CFrame=myCF;if Config.enableFovPulse then local target=math.clamp(Config.baseFov+mix(sh.fovMin,sh.fovMax,smoothT),5,120);myFov=(Config.hardCut and cut) and target or myFov+(target-myFov)*alpha;current.FieldOfView=myFov end end)
 end
-
-local rootBag = Bag.new()
-local hideBag = Bag.new()
-
--- ---------------------------------------------------------------------------
--- Configuration & Constants
--- ---------------------------------------------------------------------------
-local STUD_UNIT = 6
-local BAR_TWEEN = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local PANEL_TWEEN = TweenInfo.new(0.20, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-
-local Config = {
-	shotDuration = 4.4,
-	smoothness = 0.13,
-	barHeight = 0.11,
-	baseFov = 56,
-	dutchTilt = 4,
-	elevationOffset = 0,
-	elevationStep = 2,
-	hardCut = false,
-	enableFovPulse = true,
-	hideOwnCharacter = false,
-	hideBarsDuringRec = false,
-	vehicleSearchRadius = 75,
-	boundsRefreshSec = 0, -- follow a moving bike every frame
-}
-
-type ShapeSpec = { name: string, cols: number, rows: number, kind: "Block" | "Circle" }
-
-local SHAPES: { ShapeSpec } = {
-	{ name = "1x1", cols = 1, rows = 1, kind = "Block" },
-	{ name = "1x2", cols = 1, rows = 2, kind = "Block" },
-	{ name = "2x2", cols = 2, rows = 2, kind = "Block" },
-	{ name = "2x3", cols = 2, rows = 3, kind = "Block" },
-	{ name = "3x3", cols = 3, rows = 3, kind = "Block" },
-	{ name = "4x4", cols = 4, rows = 4, kind = "Block" },
-	{ name = "5x5", cols = 5, rows = 5, kind = "Block" },
-	{ name = "6x6", cols = 6, rows = 6, kind = "Block" },
-	{ name = "8x8", cols = 8, rows = 8, kind = "Block" },
-	{ name = "10x10", cols = 10, rows = 10, kind = "Block" },
-	{ name = "12x12", cols = 12, rows = 12, kind = "Block" },
-	{ name = "Strip 2x10", cols = 2, rows = 10, kind = "Block" },
-	{ name = "Circle", cols = 3.5, rows = 3.5, kind = "Circle" },
-	{ name = "MegaCircle", cols = 9, rows = 9, kind = "Circle" },
-}
-
-type VehicleTarget = {
-	model: Instance?,
-	anchor: BasePart,
-	size: Vector3,
-	cframe: CFrame,
-}
-
-local State = {
-	active = false,
-	minimized = false,
-	barsVisible = false,
-	savedBarsBeforeRec = false,
-	savedPanelVisible = true,
-	savedFov = 70,
-	playersHidden = false,
-	uiHidden = false,
-	shapeIndex = 1,
-	shotIndex = 1,
-	elapsed = 0,
-	pickedPos = nil :: Vector3?,
-	pickedYaw = 0,
-	lockedVehicle = nil :: VehicleTarget?,
-	cachedAnchor = nil :: CFrame?,
-	lastBoundsClock = 0,
-	activeSpeedKey = "dir",
-	shuffle = false,
-	picked = {} :: { [number]: boolean },
-}
-
-local savedGuiStates: { [ScreenGui]: boolean } = {}
-local savedPartMod: { [BasePart]: number } = {}
-local savedDecalTrans: { [Instance]: number } = {}
-local savedEffectEnabled: { [Instance]: boolean } = {}
-
--- ---------------------------------------------------------------------------
--- Theme Palette
--- ---------------------------------------------------------------------------
-local Theme = {
-	bg = Color3.fromRGB(12, 14, 20),
-	surface = Color3.fromRGB(19, 23, 33),
-	elevated = Color3.fromRGB(27, 33, 47),
-	stroke = Color3.fromRGB(52, 66, 94),
-	text = Color3.fromRGB(242, 247, 255),
-	muted = Color3.fromRGB(148, 166, 196),
-	accent = Color3.fromRGB(0, 210, 255),
-	primary = Color3.fromRGB(0, 136, 224),
-	success = Color3.fromRGB(28, 152, 108),
-	danger = Color3.fromRGB(164, 48, 60),
-	amber = Color3.fromRGB(184, 114, 28),
-	purple = Color3.fromRGB(126, 48, 166),
-}
-
-local function round(inst: GuiObject, radiusPx: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radiusPx)
-	c.Parent = inst
-end
-
--- ---------------------------------------------------------------------------
--- UI Construction
--- ---------------------------------------------------------------------------
--- delete every existing copy of this UI (and old spot markers) before building a new one
-for _, child in ipairs(playerGui:GetChildren()) do
-	if child.Name == "MotorMontage_UI" then
-		child:Destroy()
-	end
-end
-for _, child in ipairs(workspace:GetChildren()) do
-	if child.Name == "MotorMontage_SpotMarker" then
-		child:Destroy()
-	end
-end
-
-local gui = rootBag:Add(Instance.new("ScreenGui"))
-gui.Name = "MotorMontage_UI"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 120
-gui.Parent = playerGui
-
-local function makeBar(yScale: number, yOffsetScale: number): Frame
-	local f = Instance.new("Frame")
-	f.Size = UDim2.new(1, 0, Config.barHeight, 0)
-	f.Position = UDim2.new(0, 0, yOffsetScale, 0)
-	f.BackgroundColor3 = Color3.new(0, 0, 0)
-	f.BorderSizePixel = 0
-	f.Parent = gui
-	return f
-end
-
-local topBar = makeBar(0, -Config.barHeight)
-local bottomBar = makeBar(1 - Config.barHeight, 1)
-
-local PANEL_EXPANDED = UDim2.fromOffset(320, 442)
-local PANEL_COLLAPSED = UDim2.fromOffset(320, 48)
-
-local panel = Instance.new("Frame")
-panel.Name = "StudioPanel"
-panel.Size = PANEL_EXPANDED
-panel.Position = UDim2.fromOffset(20, 84)
-panel.BackgroundColor3 = Theme.bg
-panel.BorderSizePixel = 0
-panel.Active = true
-panel.ClipsDescendants = true
-panel.Parent = gui
-round(panel, 12)
-
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Color = Theme.stroke
-panelStroke.Thickness = 1.15
-panelStroke.Parent = panel
-
-local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, 48)
-header.BackgroundColor3 = Theme.surface
-header.BorderSizePixel = 0
-header.Parent = panel
-
-local recDot = Instance.new("Frame")
-recDot.Size = UDim2.fromOffset(9, 9)
-recDot.Position = UDim2.fromOffset(14, 19.5)
-recDot.BackgroundColor3 = Theme.accent
-recDot.BorderSizePixel = 0
-recDot.Parent = header
-round(recDot, 99)
-
-local titleLbl = Instance.new("TextLabel")
-titleLbl.Size = UDim2.new(1, -130, 0, 18)
-titleLbl.Position = UDim2.fromOffset(30, 7)
-titleLbl.BackgroundTransparency = 1
-titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-titleLbl.Font = Enum.Font.GothamBold
-titleLbl.TextSize = 13
-titleLbl.TextColor3 = Theme.text
-titleLbl.Text = "MOTOR MONTAGE // PRO"
-titleLbl.Parent = header
-
-local statusLbl = Instance.new("TextLabel")
-statusLbl.Size = UDim2.new(1, -130, 0, 15)
-statusLbl.Position = UDim2.fromOffset(30, 26)
-statusLbl.BackgroundTransparency = 1
-statusLbl.TextXAlignment = Enum.TextXAlignment.Left
-statusLbl.Font = Enum.Font.GothamMedium
-statusLbl.TextSize = 10
-statusLbl.TextColor3 = Theme.muted
-statusLbl.Text = "Ready • [M] Record • [RightShift]"
-statusLbl.Parent = header
-
-local btnMin = Instance.new("TextButton")
-btnMin.Size = UDim2.fromOffset(30, 30)
-btnMin.Position = UDim2.new(1, -40, 0, 9)
-btnMin.BackgroundColor3 = Theme.elevated
-btnMin.BorderSizePixel = 0
-btnMin.Font = Enum.Font.GothamBold
-btnMin.TextSize = 14
-btnMin.TextColor3 = Theme.text
-btnMin.Text = "—"
-btnMin.Parent = header
-round(btnMin, 7)
-
-local btnUnload = Instance.new("TextButton")
-btnUnload.Size = UDim2.fromOffset(52, 30)
-btnUnload.Position = UDim2.new(1, -98, 0, 9)
-btnUnload.BackgroundColor3 = Theme.danger
-btnUnload.BorderSizePixel = 0
-btnUnload.Font = Enum.Font.GothamBold
-btnUnload.TextSize = 11
-btnUnload.TextColor3 = Theme.text
-btnUnload.Text = "Unload"
-btnUnload.Parent = header
-round(btnUnload, 7)
-
--- Tabs
-local tabBar = Instance.new("Frame")
-tabBar.Size = UDim2.new(1, -20, 0, 28)
-tabBar.Position = UDim2.fromOffset(10, 56)
-tabBar.BackgroundColor3 = Theme.surface
-tabBar.BorderSizePixel = 0
-tabBar.Parent = panel
-round(tabBar, 8)
-
-local function makeTab(label: string, idx: number): (TextButton, Frame)
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1 / 4, -4, 1, -4)
-	btn.Position = UDim2.new((idx - 1) / 4, 2, 0, 2)
-	btn.BackgroundColor3 = Theme.surface
-	btn.BorderSizePixel = 0
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 11
-	btn.TextColor3 = Theme.muted
-	btn.Text = label
-	btn.Parent = tabBar
-	round(btn, 6)
-
-	local page = Instance.new("Frame")
-	page.Size = UDim2.new(1, -20, 1, -96)
-	page.Position = UDim2.fromOffset(10, 90)
-	page.BackgroundTransparency = 1
-	page.Visible = idx == 1
-	page.Parent = panel
-	return btn, page
-end
-
-local tabMain, pageMain = makeTab("Main", 1)
-local tabCam, pageCam = makeTab("Camera", 2)
-local tabSpot, pageSpot = makeTab("Spot", 3)
-local tabScene, pageScene = makeTab("Scenes", 4)
-
-local HOVER_TWEEN = TweenInfo.new(0.1)
-
-local function makeButton(parent: Instance, text: string, x: number, y: number, w: number, h: number, baseColor: Color3?): TextButton
-	local base = baseColor or Theme.elevated
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.fromOffset(w, h)
-	btn.Position = UDim2.fromOffset(x, y)
-	btn.BackgroundColor3 = base
-	btn.BorderSizePixel = 0
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 11
-	btn.TextColor3 = Theme.text
-	btn.Text = text
-	btn.AutoButtonColor = false
-	btn.Parent = parent
-	round(btn, 7)
-
-	-- hover uses an outline, so ON/selected colours are never overwritten
-	local hover = Instance.new("UIStroke")
-	hover.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	hover.Color = Theme.accent
-	hover.Thickness = 1.2
-	hover.Transparency = 1
-	hover.Parent = btn
-
-	rootBag:Add(btn.MouseEnter:Connect(function()
-		TweenService:Create(hover, HOVER_TWEEN, { Transparency = 0.2 }):Play()
-	end))
-	rootBag:Add(btn.MouseLeave:Connect(function()
-		TweenService:Create(hover, HOVER_TWEEN, { Transparency = 1 }):Play()
-	end))
-	return btn
-end
-
-local function makeSlider(
-	parent: Instance,
-	label: string,
-	y: number,
-	minVal: number,
-	maxVal: number,
-	initial: number,
-	fmt: string,
-	onChange: (number) -> ()
-): (number) -> ()
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, 0, 0, 16)
-	lbl.Position = UDim2.fromOffset(0, y)
-	lbl.BackgroundTransparency = 1
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 11
-	lbl.TextColor3 = Theme.text
-	lbl.Text = string.format(fmt, label, initial)
-	lbl.Parent = parent
-
-	local track = Instance.new("Frame")
-	track.Size = UDim2.new(1, 0, 0, 10)
-	track.Position = UDim2.fromOffset(0, y + 20)
-	track.BackgroundColor3 = Theme.surface
-	track.BorderSizePixel = 0
-	track.Parent = parent
-	round(track, 99)
-
-	local fill = Instance.new("Frame")
-	local initRatio = math.clamp((initial - minVal) / (maxVal - minVal), 0, 1)
-	fill.Size = UDim2.new(initRatio, 0, 1, 0)
-	fill.BackgroundColor3 = Theme.accent
-	fill.BorderSizePixel = 0
-	fill.Parent = track
-	round(fill, 99)
-
-	local knob = Instance.new("Frame")
-	knob.AnchorPoint = Vector2.new(0.5, 0.5)
-	knob.Position = UDim2.fromScale(1, 0.5)
-	knob.Size = UDim2.fromOffset(16, 16)
-	knob.BackgroundColor3 = Theme.text
-	knob.BorderSizePixel = 0
-	knob.Parent = fill
-	round(knob, 99)
-
-	local hitArea = Instance.new("Frame")
-	hitArea.Size = UDim2.new(1, 0, 0, 26)
-	hitArea.Position = UDim2.fromOffset(0, y + 12)
-	hitArea.BackgroundTransparency = 1
-	hitArea.Active = true
-	hitArea.Parent = parent
-
-	local dragInput: InputObject? = nil
-	local function setRatio(r: number)
-		r = math.clamp(r, 0, 1)
-		fill.Size = UDim2.new(r, 0, 1, 0)
-		local v = minVal + (maxVal - minVal) * r
-		lbl.Text = string.format(fmt, label, v)
-		onChange(v)
-	end
-
-	local function setFromInput(inp: InputObject)
-		setRatio((inp.Position.X - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X))
-	end
-
-	rootBag:Add(hitArea.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			dragInput = inp
-			setFromInput(inp)
-		end
-	end))
-	rootBag:Add(UserInputService.InputEnded:Connect(function(inp)
-		if inp == dragInput or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragInput = nil
-		end
-	end))
-	rootBag:Add(UserInputService.InputChanged:Connect(function(inp)
-		if not dragInput then return end
-		if inp == dragInput or (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and inp.UserInputType == Enum.UserInputType.MouseMovement) then
-			setFromInput(inp)
-		end
-	end))
-
-	return function(v: number)
-		local r = math.clamp((v - minVal) / (maxVal - minVal), 0, 1)
-		fill.Size = UDim2.new(r, 0, 1, 0)
-		lbl.Text = string.format(fmt, label, v)
-	end
-end
-
--- Main Page
-local btnStart = makeButton(pageMain, "Start Montage [M]", 0, 0, 198, 36, Theme.primary)
-local btnUnlock = makeButton(pageMain, "Unlock [X]", 206, 0, 94, 36, Theme.danger)
-
-local btnPresetPhonk = makeButton(pageMain, "Phonk", 0, 46, 95, 28, Theme.purple)
-local btnPresetClean = makeButton(pageMain, "Clean", 102, 46, 95, 28, Theme.primary)
-local btnPresetBeat = makeButton(pageMain, "Beat Cut", 205, 46, 95, 28, Theme.amber)
-
-local btnSlow = makeButton(pageMain, "Slow", 0, 84, 71, 28)
-local btnMed = makeButton(pageMain, "Medium", 76, 84, 71, 28)
-local btnNorm = makeButton(pageMain, "Normal", 152, 84, 71, 28)
-local btnDir = makeButton(pageMain, "Director", 228, 84, 72, 28, Theme.success)
-
-local btnHide = makeButton(pageMain, "Hide Players: OFF [H]", 0, 124, 146, 32)
-local btnBars = makeButton(pageMain, "Bars Preview [B]", 154, 124, 146, 32)
-local btnNext = makeButton(pageMain, "Next Shot [N]", 0, 164, 146, 32)
-local btnHardCut = makeButton(pageMain, "Cut: Smooth", 154, 164, 146, 32)
-local btnRecBars = makeButton(pageMain, "REC Bars: ON [C]", 0, 204, 300, 32)
-
-local btnMusic = makeButton(pageMain, "Phonk Music: OFF", 0, 294, 300, 32)
-local hintBox = Instance.new("TextLabel")
-hintBox.Size = UDim2.new(1, 0, 0, 44)
-hintBox.Position = UDim2.fromOffset(0, 244)
-hintBox.BackgroundColor3 = Theme.surface
-hintBox.BorderSizePixel = 0
-hintBox.Font = Enum.Font.Gotham
-hintBox.TextSize = 10
-hintBox.TextColor3 = Theme.muted
-hintBox.TextWrapped = true
-hintBox.Text = "C: No-Bars in REC  •  B: Bars  •  M: Start/Stop\nG: Spot  •  V: Lock Vehicle  •  R: Shape  •  T/Y/U: Y"
-hintBox.Parent = pageMain
-round(hintBox, 8)
-
--- Camera Page
-local setDurSlider = makeSlider(pageCam, "Shot Time", 4, 0.9, 8.0, Config.shotDuration, "%s: %.1fs", function(v) Config.shotDuration = v end)
-local setSmthSlider = makeSlider(pageCam, "Smoothness", 60, 0.04, 0.70, Config.smoothness, "%s: %.2f", function(v) Config.smoothness = v end)
-local setFovSlider = makeSlider(pageCam, "Base FOV", 116, 35, 95, Config.baseFov, "%s: %.0f°", function(v) Config.baseFov = v end)
-local setTiltSlider = makeSlider(pageCam, "Dutch Tilt", 172, 0, 22, Config.dutchTilt, "%s: %.1f°", function(v) Config.dutchTilt = v end)
-
--- Spot Page
-local btnSpot = makeButton(pageSpot, "Pick Spot [G]", 0, 0, 146, 34)
-local btnVeh = makeButton(pageSpot, "Lock Vehicle [V]", 154, 0, 146, 34, Theme.amber)
-local btnShape = makeButton(pageSpot, "Shape: 1x1 [R]", 0, 42, 300, 34)
-local btnUp = makeButton(pageSpot, "Up +Y [T]", 0, 86, 96, 32)
-local btnDown = makeButton(pageSpot, "Down -Y [Y]", 102, 86, 96, 32)
-local btnResetY = makeButton(pageSpot, "Reset Y [U]", 204, 86, 96, 32)
-
-local rebuildMarker: () -> ()
-local setElevSlider = makeSlider(pageSpot, "Elevation (Y)", 132, -30, 60, Config.elevationOffset, "%s: %+.1f studs", function(v)
-	Config.elevationOffset = v
-	if rebuildMarker then
-		rebuildMarker()
-	end
-end)
-
--- ---------------------------------------------------------------------------
--- UI Sync & Tabs
--- ---------------------------------------------------------------------------
-local function syncUI()
-	btnStart.Text = State.active and "Stop Montage [M]" or "Start Montage [M]"
-	btnStart.BackgroundColor3 = State.active and Theme.danger or Theme.primary
-	recDot.BackgroundColor3 = State.active and Color3.fromRGB(255, 64, 82) or Theme.accent
-
-	btnHide.Text = State.playersHidden and "Hide Players: ON [H]" or "Hide Players: OFF [H]"
-	btnHide.BackgroundColor3 = State.playersHidden and Theme.success or Theme.elevated
-
-	btnHardCut.Text = Config.hardCut and "Cut: HARD BEAT" or "Cut: Smooth"
-	btnHardCut.BackgroundColor3 = Config.hardCut and Theme.amber or Theme.elevated
-
-	btnRecBars.Text = Config.hideBarsDuringRec and "REC Bars: OFF (Full Frame) [C]" or "REC Bars: ON [C]"
-	btnRecBars.BackgroundColor3 = Config.hideBarsDuringRec and Theme.success or Theme.elevated
-
-	btnShape.Text = "Shape: " .. SHAPES[State.shapeIndex].name .. " [R]"
-
-	local speedMap = { slow = btnSlow, med = btnMed, norm = btnNorm, dir = btnDir }
-	for key, btn in pairs(speedMap) do
-		btn.BackgroundColor3 = (State.activeSpeedKey == key) and Theme.success or Theme.elevated
-	end
-end
-
-local function selectTab(activeTab: TextButton, activePage: Frame)
-	for _, pair in ipairs({ { tabMain, pageMain }, { tabCam, pageCam }, { tabSpot, pageSpot }, { tabScene, pageScene } }) do
-		local isSelected = pair[1] == activeTab
-		pair[2].Visible = isSelected
-		pair[1].BackgroundColor3 = isSelected and Theme.elevated or Theme.surface
-		pair[1].TextColor3 = isSelected and Theme.text or Theme.muted
-	end
-end
-
-rootBag:Add(tabMain.MouseButton1Click:Connect(function() selectTab(tabMain, pageMain) end))
-rootBag:Add(tabCam.MouseButton1Click:Connect(function() selectTab(tabCam, pageCam) end))
-rootBag:Add(tabSpot.MouseButton1Click:Connect(function() selectTab(tabSpot, pageSpot) end))
-selectTab(tabMain, pageMain)
-
-rootBag:Add(tabScene.MouseButton1Click:Connect(function() selectTab(tabScene, pageScene) end))
-rootBag:Add(btnMin.MouseButton1Click:Connect(function()
-	State.minimized = not State.minimized
-	btnMin.Text = State.minimized and "+" or "—"
-	TweenService:Create(panel, PANEL_TWEEN, {
-		Size = State.minimized and PANEL_COLLAPSED or PANEL_EXPANDED,
-	}):Play()
-end))
-
--- ---------------------------------------------------------------------------
--- Panel Scaling & Dragging (mouse + touch)
--- ---------------------------------------------------------------------------
-do
-	local scale = Instance.new("UIScale")
-	scale.Parent = panel
-
-	local function viewport(): Vector2
-		local cam = workspace.CurrentCamera
-		return cam and cam.ViewportSize or Vector2.new(1280, 720)
-	end
-
-	local function moveTo(x: number, y: number)
-		local vp = viewport()
-		panel.Position = UDim2.fromOffset(
-			math.clamp(x, 0, math.max(0, vp.X - 320 * scale.Scale)),
-			math.clamp(y, 0, math.max(0, vp.Y - 48 * scale.Scale))
-		)
-	end
-
-	local function fit()
-		local vp = viewport()
-		scale.Scale = math.clamp(math.min(vp.X / 360, (vp.Y - 24) / 442), 0.55, 1)
-		-- lift the panel on short screens so the whole thing stays visible
-		local y = math.min(panel.Position.Y.Offset, math.max(0, vp.Y - 442 * scale.Scale - 8))
-		moveTo(panel.Position.X.Offset, y)
-	end
-
-	fit()
-	local cam = workspace.CurrentCamera
-	if cam then
-		rootBag:Add(cam:GetPropertyChangedSignal("ViewportSize"):Connect(fit))
-	end
-
-	local dragInput: InputObject? = nil
-	local dragStart = Vector3.zero
-	local startPos = panel.Position
-
-	rootBag:Add(header.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			dragInput, dragStart, startPos = inp, inp.Position, panel.Position
-		end
-	end))
-	rootBag:Add(UserInputService.InputChanged:Connect(function(inp)
-		if not dragInput then return end
-		if inp == dragInput or (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and inp.UserInputType == Enum.UserInputType.MouseMovement) then
-			local delta = inp.Position - dragStart
-			moveTo(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
-		end
-	end))
-	rootBag:Add(UserInputService.InputEnded:Connect(function(inp)
-		if inp == dragInput or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-			dragInput = nil
-		end
-	end))
-end
-
--- ---------------------------------------------------------------------------
--- Bars & HUD Isolation
--- ---------------------------------------------------------------------------
-local function setBars(show: boolean)
-	State.barsVisible = show
-	local h = Config.barHeight
-	TweenService:Create(topBar, BAR_TWEEN, { Position = UDim2.new(0, 0, show and 0 or -h, 0) }):Play()
-	TweenService:Create(bottomBar, BAR_TWEEN, { Position = UDim2.new(0, 0, show and (1 - h) or 1, 0) }):Play()
-end
-
-local function setExternalUIsHidden(hide: boolean)
-	if hide then
-		if State.uiHidden then return end
-		State.uiHidden = true
-		table.clear(savedGuiStates)
-		for _, child in ipairs(playerGui:GetChildren()) do
-			if child:IsA("ScreenGui") and child ~= gui then
-				local ok, enabled = pcall(function() return child.Enabled end)
-				if ok then
-					savedGuiStates[child] = enabled
-					pcall(function() child.Enabled = false end)
-				end
-			end
-		end
-	else
-		if not State.uiHidden then return end
-		State.uiHidden = false
-		for sg, enabled in pairs(savedGuiStates) do
-			if sg.Parent then
-				pcall(function() sg.Enabled = enabled end)
-			end
-		end
-		table.clear(savedGuiStates)
-	end
-end
-
--- Everything below is hidden ONLY while a montage is running
-local montageBag = Bag.new()
-local restoreList: { () -> () } = {}
-
--- change a property and remember how to put it back
-local function override(inst: any, prop: string, value: any)
-	pcall(function()
-		local old = inst[prop]
-		inst[prop] = value
-		table.insert(restoreList, function() inst[prop] = old end)
-	end)
-end
-
-local function hidePlayerUI(inst: Instance)
-	if inst:IsA("BillboardGui") then
-		override(inst, "Enabled", false)
-	elseif inst:IsA("Humanoid") then
-		override(inst, "DisplayDistanceType", Enum.HumanoidDisplayDistanceType.None)
-		override(inst, "HealthDisplayType", Enum.HumanoidHealthDisplayType.AlwaysOff)
-	end
-end
-
-local CORE_TYPES = {
-	Enum.CoreGuiType.PlayerList,
-	Enum.CoreGuiType.Health,
-	Enum.CoreGuiType.Backpack,
-	Enum.CoreGuiType.Chat,
-	Enum.CoreGuiType.EmotesMenu,
-}
-
-local function setMontageUI(hide: boolean)
-	montageBag:Destroy()
-	for i = #restoreList, 1, -1 do
-		pcall(restoreList[i])
-		restoreList[i] = nil
-	end
-	setExternalUIsHidden(hide)
-
-	if not hide then
-		pcall(function() StarterGui:SetCore("TopbarEnabled", true) end)
-		return
-	end
-
-	for _, kind in ipairs(CORE_TYPES) do
-		pcall(function()
-			local was = StarterGui:GetCoreGuiEnabled(kind)
-			StarterGui:SetCoreGuiEnabled(kind, false)
-			table.insert(restoreList, function() StarterGui:SetCoreGuiEnabled(kind, was) end)
-		end)
-	end
-	pcall(function() StarterGui:SetCore("TopbarEnabled", false) end)
-
-	-- name tags, health bars and overhead UI, including ones that appear later
-	for _, root in ipairs({ workspace :: Instance, playerGui :: Instance }) do
-		for _, desc in ipairs(root:GetDescendants()) do
-			hidePlayerUI(desc)
-		end
-		montageBag:Add(root.DescendantAdded:Connect(hidePlayerUI))
-	end
-	montageBag:Add(playerGui.ChildAdded:Connect(function(child)
-		if child:IsA("ScreenGui") then
-			override(child, "Enabled", false)
-		end
-	end))
-end
-
--- ---------------------------------------------------------------------------
--- Event-Driven Character Hiding
--- ---------------------------------------------------------------------------
--- true only for a vehicle that sits INSIDE the character, so the bike stays visible
-local function isVehicleInside(inst: Instance, char: Instance): boolean
-	local cur: Instance? = inst
-	while cur and cur ~= char do
-		if cur:IsA("VehicleSeat") or (cur:IsA("Model") and cur:FindFirstChildWhichIsA("VehicleSeat", true)) then
-			return true
-		end
-		cur = cur.Parent
-	end
-	return false
-end
-
-local function applyInstanceHidden(inst: Instance, hide: boolean)
-	if inst:IsA("BasePart") then
-		if hide then
-			if savedPartMod[inst] == nil then
-				savedPartMod[inst] = inst.LocalTransparencyModifier
-			end
-			inst.LocalTransparencyModifier = 1
-		elseif savedPartMod[inst] ~= nil then
-			inst.LocalTransparencyModifier = savedPartMod[inst]
-			savedPartMod[inst] = nil
-		end
-	elseif inst:IsA("Decal") or inst:IsA("Texture") then
-		if hide then
-			if savedDecalTrans[inst] == nil then
-				savedDecalTrans[inst] = inst.Transparency
-			end
-			inst.Transparency = 1
-		elseif savedDecalTrans[inst] ~= nil then
-			inst.Transparency = savedDecalTrans[inst]
-			savedDecalTrans[inst] = nil
-		end
-	elseif inst:IsA("BillboardGui") or inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Highlight") then
-		if hide then
-			if savedEffectEnabled[inst] == nil then
-				savedEffectEnabled[inst] = inst.Enabled
-			end
-			inst.Enabled = false
-		elseif savedEffectEnabled[inst] ~= nil then
-			inst.Enabled = savedEffectEnabled[inst]
-			savedEffectEnabled[inst] = nil
-		end
-	end
-end
-
-local function hookCharacter(char: Model)
-	if char == localPlayer.Character and not Config.hideOwnCharacter then return end
-	local function hideOne(desc: Instance)
-		if State.playersHidden and not isVehicleInside(desc, char) then
-			applyInstanceHidden(desc, true)
-		end
-	end
-	for _, desc in ipairs(char:GetDescendants()) do
-		hideOne(desc)
-	end
-	hideBag:Add(char.DescendantAdded:Connect(hideOne))
-end
-
--- NPC / dummy riders (rigs that are not a real player's character)
-local function hookRig(inst: Instance)
-	if not State.playersHidden then return end
-	if not (inst:IsA("Humanoid") or inst:IsA("AnimationController")) then return end
-	local model = inst.Parent
-	if not model or not model:IsA("Model") then return end
-	if inst:IsA("AnimationController") and not model:FindFirstChild("Head") then return end
-	if Players:GetPlayerFromCharacter(model) then return end
-	-- never hide a whole bike that carries its own Humanoid
-	if model:FindFirstChildWhichIsA("VehicleSeat", true) then return end
-
-	-- keep the dummy rider on your own bike
-	local myHum = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
-	local mySeat = myHum and myHum.SeatPart
-	local myBike = mySeat and mySeat:FindFirstAncestorOfClass("Model")
-	if myBike and myBike ~= localPlayer.Character and model:IsDescendantOf(myBike) then return end
-
-	hookCharacter(model)
-end
-
-local function setPlayersHidden(hide: boolean)
-	local montaging = State.active
-	if montaging then setMontageUI(false) end
-	State.playersHidden = hide
-	hideBag:Destroy()
-
-	if hide then
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr.Character then
-				hookCharacter(plr.Character)
-			end
-			hideBag:Add(plr.CharacterAdded:Connect(hookCharacter))
-		end
-		hideBag:Add(Players.PlayerAdded:Connect(function(plr)
-			hideBag:Add(plr.CharacterAdded:Connect(hookCharacter))
-		end))
-		for _, desc in ipairs(workspace:GetDescendants()) do
-			hookRig(desc)
-		end
-		hideBag:Add(workspace.DescendantAdded:Connect(function(desc)
-			task.defer(hookRig, desc)
-		end))
-	else
-		for part in pairs(savedPartMod) do
-			if part.Parent then
-				applyInstanceHidden(part, false)
-			end
-		end
-		table.clear(savedPartMod)
-		for d in pairs(savedDecalTrans) do
-			if d.Parent then
-				applyInstanceHidden(d, false)
-			end
-		end
-		table.clear(savedDecalTrans)
-		for ef in pairs(savedEffectEnabled) do
-			if ef.Parent then
-				applyInstanceHidden(ef, false)
-			end
-		end
-		table.clear(savedEffectEnabled)
-	end
-	if montaging then setMontageUI(true) end
-	syncUI()
-end
-
--- ---------------------------------------------------------------------------
--- Vehicle Bounds & Spot Marker
--- ---------------------------------------------------------------------------
-local function computeBounds(container: Instance): (BasePart?, Vector3, CFrame)
-	local anchor: BasePart? = if container:IsA("Model")
-		then (container.PrimaryPart or container:FindFirstChildWhichIsA("VehicleSeat", true))
-		elseif container:IsA("BasePart") then container
-		else nil
-
-	local minX, minY, minZ = math.huge, math.huge, math.huge
-	local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
-	local hasPart = false
-
-	for _, desc in ipairs(container:GetDescendants()) do
-		if desc:IsA("BasePart") and not desc:IsDescendantOf(workspace.Terrain) then
-			local p, h = desc.Position, desc.Size * 0.5
-			minX, minY, minZ = math.min(minX, p.X - h.X), math.min(minY, p.Y - h.Y), math.min(minZ, p.Z - h.Z)
-			maxX, maxY, maxZ = math.max(maxX, p.X + h.X), math.max(maxY, p.Y + h.Y), math.max(maxZ, p.Z + h.Z)
-			anchor = anchor or desc
-			hasPart = true
-		end
-	end
-
-	if not hasPart or not anchor then
-		return nil, Vector3.new(6, 4, 12), CFrame.identity
-	end
-
-	local center = Vector3.new((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5)
-	local look = anchor.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude < 0.01 then
-		flat = Vector3.new(0, 0, -1)
-	end
-	return anchor, Vector3.new(maxX - minX, maxY - minY, maxZ - minZ), CFrame.lookAt(center, center + flat.Unit)
-end
-
-local function resolveVehicle(hit: Instance?): VehicleTarget?
-	local char = localPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and hum.SeatPart then
-		local model = hum.SeatPart:FindFirstAncestorOfClass("Model") or hum.SeatPart
-		local a, s, cf = computeBounds(model)
-		if a then return { model = model, anchor = a, size = s, cframe = cf } end
-	end
-
-	local cur = hit
-	while cur and cur ~= workspace do
-		if cur:IsA("VehicleSeat") or (cur:IsA("Model") and cur:FindFirstChildWhichIsA("VehicleSeat", true)) then
-			local model = if cur:IsA("Model") then cur else (cur:FindFirstAncestorOfClass("Model") or cur)
-			local a, s, cf = computeBounds(model)
-			if a then return { model = model, anchor = a, size = s, cframe = cf } end
-		end
-		cur = cur.Parent
-	end
-	return nil
-end
-
-local function fitShape(veh: VehicleTarget)
-	local needC = math.max(1, math.ceil(veh.size.X / STUD_UNIT))
-	local needR = math.max(1, math.ceil(veh.size.Z / STUD_UNIT))
-	local bestIdx, bestArea = 1, math.huge
-	for i, spec in ipairs(SHAPES) do
-		if spec.kind == "Block" and spec.cols >= needC and spec.rows >= needR then
-			local area = spec.cols * spec.rows
-			if area < bestArea then
-				bestArea = area
-				bestIdx = i
-			end
-		end
-	end
-	State.shapeIndex = bestIdx
-	syncUI()
-end
-
-local function getAnchor(forceRefresh: boolean?): CFrame?
-	local elev = Vector3.new(0, Config.elevationOffset, 0)
-	local veh = State.lockedVehicle
-	if veh and veh.anchor.Parent then
-		local now = os.clock()
-		if forceRefresh or not State.cachedAnchor or (now - State.lastBoundsClock) >= Config.boundsRefreshSec then
-			State.lastBoundsClock = now
-			local _, _, cf = computeBounds(veh.model or veh.anchor)
-			State.cachedAnchor = cf + elev
-		end
-		return State.cachedAnchor
-	end
-
-	if not State.pickedPos then return nil end
-	local center = State.pickedPos + Vector3.new(0, 1.5, 0) + elev
-	local look = Vector3.new(-math.sin(State.pickedYaw), 0, -math.cos(State.pickedYaw))
-	State.cachedAnchor = CFrame.lookAt(center, center + look)
-	return State.cachedAnchor
-end
-
-local marker: Part? = nil
-rebuildMarker = function()
-	local anchor = getAnchor(true)
-	if not anchor then return end
-	if marker then marker:Destroy() end
-
-	local spec = SHAPES[State.shapeIndex]
-	local w, d = spec.cols * STUD_UNIT, spec.rows * STUD_UNIT
-	local p = Instance.new("Part")
-	p.Name = "MotorMontage_SpotMarker"
-	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
-	p.Material = Enum.Material.Neon
-	p.Color = State.lockedVehicle and Color3.fromRGB(255, 175, 20) or Theme.accent
-	p.Transparency = State.active and 1 or 0.55
-
-	local pos = anchor.Position
-	if spec.kind == "Circle" then
-		p.Shape = Enum.PartType.Cylinder
-		p.Size = Vector3.new(0.25, w, w)
-		p.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
-	else
-		p.Shape = Enum.PartType.Block
-		p.Size = Vector3.new(w, 0.25, d)
-		local yaw = select(2, anchor:ToOrientation())
-		p.CFrame = CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
-	end
-	p.Parent = workspace
-	marker = p
-end
-
-local function pickSpot()
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-	local mp = UserInputService:GetMouseLocation()
-	local ray = cam:ViewportPointToRay(mp.X, mp.Y)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { marker, localPlayer.Character }
-
-	local res = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
-	if not res then
-		statusLbl.Text = "No surface hit"
-		return
-	end
-
-	local veh = resolveVehicle(res.Instance)
-	if veh then
-		State.lockedVehicle = veh
-		State.pickedPos = veh.cframe.Position
-		fitShape(veh)
-		rebuildMarker()
-		statusLbl.Text = "Locked: " .. (veh.model and veh.model.Name or "Vehicle")
-		return
-	end
-
-	State.lockedVehicle = nil
-	local look = cam.CFrame.LookVector
-	State.pickedYaw = math.atan2(-look.X, -look.Z)
-	State.pickedPos = res.Position
-	rebuildMarker()
-	statusLbl.Text = "Spot: " .. SHAPES[State.shapeIndex].name
-end
-
-local function lockNearestVehicle()
-	local cam = workspace.CurrentCamera
-	local origin = State.pickedPos
-		or (localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") and (localPlayer.Character :: any).HumanoidRootPart.Position)
-		or (cam and cam.CFrame.Position or Vector3.zero)
-
-	local best: VehicleTarget? = nil
-	local bestDist = Config.vehicleSearchRadius
-	for _, desc in ipairs(workspace:GetDescendants()) do
-		if desc:IsA("VehicleSeat") then
-			local d = (desc.Position - origin).Magnitude
-			if d < bestDist then
-				local model = desc:FindFirstAncestorOfClass("Model") or desc
-				local a, s, cf = computeBounds(model)
-				if a then
-					bestDist = d
-					best = { model = model, anchor = a, size = s, cframe = cf }
-				end
-			end
-		end
-	end
-
-	if not best then
-		statusLbl.Text = "No vehicle in radius"
-		return
-	end
-
-	State.lockedVehicle = best
-	State.pickedPos = best.cframe.Position
-	fitShape(best)
-	rebuildMarker()
-	statusLbl.Text = "Locked: " .. (best.model and best.model.Name or "Vehicle")
-end
-
--- ---------------------------------------------------------------------------
--- Shot Choreography & Camera Engine
--- ---------------------------------------------------------------------------
-type ShotDef = {
-	name: string,
-	fovMin: number,
-	fovMax: number,
-	tiltScale: number,
-	eval: (CFrame, number, ShapeSpec) -> CFrame,
-}
-
-local function spanRadius(s: ShapeSpec): number
-	return math.max(s.cols * STUD_UNIT, s.rows * STUD_UNIT) * 0.62 + 5
-end
-
-local SHOTS: { ShotDef } = {
-	{
-		name = "Headlight Macro", fovMin = -10, fovMax = 4, tiltScale = -0.8,
-		eval = function(cf, t, s)
-			local fwd = s.rows * STUD_UNIT * 0.45 + 3.2 - t * 1.4
-			local side = 1.8 - t * 3.6
-			return CFrame.lookAt(cf.Position + cf.LookVector * fwd + cf.RightVector * side + Vector3.new(0, 0.7, 0), cf.Position + Vector3.new(0, 0.5, 0))
-		end,
-	},
-	{
-		name = "Low Roller", fovMin = 6, fovMax = -6, tiltScale = 1.0,
-		eval = function(cf, t, s)
-			local r = spanRadius(s) * 0.9
-			local a = math.rad(-50 + t * 140)
-			return CFrame.lookAt(cf.Position + Vector3.new(math.cos(a) * r, 0.85, math.sin(a) * r), cf.Position + Vector3.new(0, 0.55, 0))
-		end,
-	},
-	{
-		name = "Rear Exhaust", fovMin = 8, fovMax = -8, tiltScale = 0.7,
-		eval = function(cf, t, s)
-			local d = s.rows * STUD_UNIT * 0.5 + 4.2 + t * 2.8
-			local side = s.cols * STUD_UNIT * 0.4 * (1 - t * 2)
-			return CFrame.lookAt(cf.Position - cf.LookVector * d + cf.RightVector * side + Vector3.new(0, 0.65 + t * 0.4, 0), cf.Position + Vector3.new(0, 0.4, 0))
-		end,
-	},
-	{
-		name = "Side Whip", fovMin = -8, fovMax = 10, tiltScale = -1.0,
-		eval = function(cf, t, s)
-			local w = s.cols * STUD_UNIT * 0.55 + 4.0
-			local d = s.rows * STUD_UNIT * 0.6
-			return CFrame.lookAt(cf.Position + cf.RightVector * w + cf.LookVector * (-d + t * d * 2) + Vector3.new(0, 1.0, 0), cf.Position)
-		end,
-	},
-	{
-		name = "Drone Reveal", fovMin = 6, fovMax = -8, tiltScale = 0.3,
-		eval = function(cf, t, s)
-			local r = spanRadius(s)
-			local a = math.rad(35 + t * 85)
-			local dist = r * 1.6 - t * r * 0.7
-			local h = math.max(11, r * 0.95) - t * r * 0.6
-			return CFrame.lookAt(cf.Position + Vector3.new(math.cos(a) * dist, h, math.sin(a) * dist), cf.Position)
-		end,
-	},
-	{
-		name = "Dutch Orbit", fovMin = -4, fovMax = 6, tiltScale = 1.2,
-		eval = function(cf, t, s)
-			local r = spanRadius(s) * 0.85
-			local a = math.rad(120 + t * 180)
-			return CFrame.lookAt(cf.Position + Vector3.new(math.cos(a) * r, 2.2 - t * 1.0, math.sin(a) * r), cf.Position + Vector3.new(0, 0.6, 0))
-		end,
-	},
-	{
-		name = "Left Zoom In", fovMin = 6, fovMax = -18, tiltScale = 0,
-		eval = function(cf, t, s)
-			local d = s.cols * STUD_UNIT * 0.5 + 10 - t * 6.5
-			return CFrame.lookAt(cf.Position + cf.RightVector * (-1 * d) + Vector3.new(0, 1.0, 0), cf.Position + Vector3.new(0, 0.3, 0))
-		end,
-	},
-	{
-		name = "Right Zoom In", fovMin = 6, fovMax = -18, tiltScale = 0,
-		eval = function(cf, t, s)
-			local d = s.cols * STUD_UNIT * 0.5 + 10 - t * 6.5
-			return CFrame.lookAt(cf.Position + cf.RightVector * (1 * d) + Vector3.new(0, 1.0, 0), cf.Position + Vector3.new(0, 0.3, 0))
-		end,
-	},
-	{
-		name = "Front Push In", fovMin = 4, fovMax = -12, tiltScale = 0.3,
-		eval = function(cf, t, s)
-			local d = s.rows * STUD_UNIT * 0.5 + 12 - t * 8
-			return CFrame.lookAt(cf.Position + cf.LookVector * (1 * d) + Vector3.new(0, 1.1, 0), cf.Position + Vector3.new(0, 0.4, 0))
-		end,
-	},
-	{
-		name = "Rear Push In", fovMin = 4, fovMax = -12, tiltScale = -0.3,
-		eval = function(cf, t, s)
-			local d = s.rows * STUD_UNIT * 0.5 + 12 - t * 8
-			return CFrame.lookAt(cf.Position + cf.LookVector * (-1 * d) + Vector3.new(0, 1.1, 0), cf.Position + Vector3.new(0, 0.4, 0))
-		end,
-	},
-	{
-		name = "Front Pull Out", fovMin = -12, fovMax = 6, tiltScale = 0.3,
-		eval = function(cf, t, s)
-			local d = s.rows * STUD_UNIT * 0.5 + 4 + t * 9
-			return CFrame.lookAt(cf.Position + cf.LookVector * (1 * d) + Vector3.new(0, 1.1, 0), cf.Position + Vector3.new(0, 0.4, 0))
-		end,
-	},
-	{
-		name = "Rear Pull Out", fovMin = -12, fovMax = 6, tiltScale = -0.3,
-		eval = function(cf, t, s)
-			local d = s.rows * STUD_UNIT * 0.5 + 4 + t * 9
-			return CFrame.lookAt(cf.Position + cf.LookVector * (-1 * d) + Vector3.new(0, 1.1, 0), cf.Position + Vector3.new(0, 0.4, 0))
-		end,
-	},
-	{
-		name = "Wheel Close-Up", fovMin = -14, fovMax = -8, tiltScale = 0.5,
-		eval = function(cf, t, s)
-			local side = s.cols * STUD_UNIT * 0.5 + 2.5
-			local along = s.rows * STUD_UNIT * 0.3
-			local target = cf.Position + cf.LookVector * (along - t * 1.2) - Vector3.new(0, 0.8, 0)
-			return CFrame.lookAt(target + cf.RightVector * side + Vector3.new(0, 0.3, 0), target)
-		end,
-	},
-	{
-		name = "Low Hero", fovMin = 4, fovMax = -4, tiltScale = 0.4,
-		eval = function(cf, t, s)
-			local d = s.rows * STUD_UNIT * 0.5 + 4
-			local side = -3 + t * 6
-			return CFrame.lookAt(cf.Position + cf.LookVector * d + cf.RightVector * side - Vector3.new(0, 0.9, 0), cf.Position + Vector3.new(0, 1.0, 0))
-		end,
-	},
-	{
-		name = "Rider POV", fovMin = 16, fovMax = 22, tiltScale = 0,
-		eval = function(cf, t, s)
-			local eye = cf.Position - cf.LookVector * (1.6 - t * 0.6) + Vector3.new(0, 2.8, 0)
-			return CFrame.lookAt(eye, cf.Position + cf.LookVector * 20)
-		end,
-	},
-	{
-		name = "Top Down", fovMin = 6, fovMax = -8, tiltScale = 0,
-		eval = function(cf, t, s)
-			local h = math.max(12, spanRadius(s) * 1.4) - t * 3
-			return CFrame.lookAt(cf.Position + Vector3.new(0, h, 0) - cf.LookVector * 1.5, cf.Position)
-		end,
-	},
-}
-
-local function playList(): { number }
-	local list = {}
-	for i = 1, #SHOTS do
-		if State.picked[i] then table.insert(list, i) end
-	end
-	if #list == 0 then
-		for i = 1, #SHOTS do table.insert(list, i) end
-	end
-	return list
-end
-
-local function nextShot(): number
-	local list = playList()
-	if State.shuffle and #list > 1 then
-		local choice = State.shotIndex
-		while choice == State.shotIndex do
-			choice = list[math.random(#list)]
-		end
-		return choice
-	end
-	for _, i in ipairs(list) do
-		if i > State.shotIndex then return i end
-	end
-	return list[1]
-end
-
-local btnAll = makeButton(pageScene, "Play All", 0, 0, 146, 30, Theme.primary)
-local btnShuffle = makeButton(pageScene, "Shuffle: OFF", 154, 0, 146, 30)
-local sceneButtons: { TextButton } = {}
-
-local function syncScenes()
-	for i, btn in ipairs(sceneButtons) do
-		btn.BackgroundColor3 = State.picked[i] and Theme.success or Theme.elevated
-	end
-	btnShuffle.Text = State.shuffle and "Shuffle: ON" or "Shuffle: OFF"
-	btnShuffle.BackgroundColor3 = State.shuffle and Theme.success or Theme.elevated
-end
-
-for i, shot in ipairs(SHOTS) do
-	local col, row = (i - 1) % 2, (i - 1) // 2
-	local btn = makeButton(pageScene, shot.name, col * 154, 38 + row * 36, 146, 30)
-	sceneButtons[i] = btn
-	rootBag:Add(btn.MouseButton1Click:Connect(function()
-		State.picked[i] = not State.picked[i] or nil
-		syncScenes()
-	end))
-end
-rootBag:Add(btnAll.MouseButton1Click:Connect(function()
-	table.clear(State.picked)
-	syncScenes()
-end))
-rootBag:Add(btnShuffle.MouseButton1Click:Connect(function()
-	State.shuffle = not State.shuffle
-	syncScenes()
-end))
-
--- ---------------------------------------------------------------------------
--- Wall Detection
--- ---------------------------------------------------------------------------
-local Walls = {
-	radius = 0.7, -- clearance kept between camera and walls
-	pick = 1,
-	shot = 0,
-	-- { yaw degrees, extra height }, in order of preference
-	angles = {
-		{ 0, 0 }, { 25, 0 }, { -25, 0 }, { 50, 1 }, { -50, 1 }, { 80, 1.5 },
-		{ -80, 1.5 }, { 0, 5 }, { 130, 2 }, { -130, 2 }, { 180, 2 },
-	},
-}
-
--- Things that should not count as walls: invisible parts, characters, vehicles
-function Walls.isIgnored(part: BasePart): boolean
-	if part == workspace.Terrain then return false end
-	if part.Transparency > 0.7 or part:IsA("VehicleSeat") then return true end
-	local model = part:FindFirstAncestorOfClass("Model")
-	while model do
-		if model:FindFirstChildOfClass("Humanoid") then return true end
-		if model:FindFirstChildWhichIsA("VehicleSeat", true) and model:GetExtentsSize().Magnitude < 40 then
-			return true
-		end
-		model = model:FindFirstAncestorOfClass("Model")
-	end
-	return false
-end
-
--- Returns the furthest unobstructed position from focus toward target
-function Walls.cast(focus: Vector3, target: Vector3): (Vector3, number)
-	local offset = target - focus
-	local length = offset.Magnitude
-	if length < 0.1 then return target, length end
-
-	local ignore: { Instance } = {}
-	if marker then table.insert(ignore, marker) end
-	local veh = State.lockedVehicle
-	if veh and veh.model then table.insert(ignore, veh.model) end
-
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-
-	for _ = 1, 15 do
-		params.FilterDescendantsInstances = ignore
-		local hit = workspace:Spherecast(focus, Walls.radius, offset, params)
-		if not hit then break end
-		if not Walls.isIgnored(hit.Instance :: BasePart) then
-			return focus + offset.Unit * hit.Distance, hit.Distance
-		end
-		table.insert(ignore, hit.Instance)
-	end
-	return target, length
-end
-
-function Walls.try(i: number, focus: Vector3, offset: Vector3): (Vector3, number, boolean)
-	local a = Walls.angles[i]
-	local target = focus + CFrame.Angles(0, math.rad(a[1]), 0):VectorToWorldSpace(offset) + Vector3.new(0, a[2], 0)
-	local pos, dist = Walls.cast(focus, target)
-	return pos, dist, dist >= (target - focus).Magnitude - 0.05
-end
-
--- Returns a wall-safe shot CFrame, plus true if it switched to a new angle
-function Walls.solve(anchor: CFrame, goal: CFrame): (CFrame, boolean)
-	if Walls.shot ~= State.shotIndex then
-		Walls.shot = State.shotIndex
-		Walls.pick = 1
-	end
-
-	local focus = anchor.Position + Vector3.new(0, 0.6, 0)
-	local offset = goal.Position - focus
-	local pos, dist, clear = Walls.try(Walls.pick, focus, offset)
-	local switched = false
-
-	if not clear then
-		local best, bestPos, bestDist = Walls.pick, pos, dist
-		for i = 1, #Walls.angles do
-			if i ~= Walls.pick then
-				local p, d, ok = Walls.try(i, focus, offset)
-				if ok then
-					best, bestPos = i, p
-					break
-				elseif d > bestDist + 3 then -- margin stops flickering
-					best, bestPos, bestDist = i, p, d
-				end
-			end
-		end
-		switched = best ~= Walls.pick
-		Walls.pick, pos = best, bestPos
-	end
-
-	if (pos - goal.Position).Magnitude < 0.01 then
-		return goal, switched
-	end
-	return CFrame.lookAt(pos, focus), switched
-end
-
-local renderConn: RBXScriptConnection? = nil
-local onMontage: ((boolean) -> ())? = nil
-
-local function stopMontage()
-	if not State.active then return end
-	State.active = false
-	if onMontage then onMontage(false) end
-	RunService:UnbindFromRenderStep("MotorMontageCam")
-	if renderConn then
-		renderConn:Disconnect()
-		renderConn = nil
-	end
-
-	local cam = workspace.CurrentCamera
-	if cam then
-		cam.CameraType = Enum.CameraType.Custom
-		cam.FieldOfView = State.savedFov
-		local hum = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
-		if hum then
-			cam.CameraSubject = hum
-		end
-	end
-
-	setBars(State.savedBarsBeforeRec)
-	setMontageUI(false)
-	panel.Visible = State.savedPanelVisible
-	if marker then
-		marker.Transparency = 0.55
-	end
-	statusLbl.Text = "Unlocked • [RightShift]"
-	syncUI()
-end
-
-local function startMontage()
-	if State.active then return end
-	-- if you're sitting on a bike, film that bike instead of an old spot
-	local myHum = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
-	if myHum and myHum.SeatPart then
-		local myBike = resolveVehicle(nil)
-		if myBike then
-			State.lockedVehicle = myBike
-			State.pickedPos = myBike.cframe.Position
-			fitShape(myBike)
-			rebuildMarker()
-		end
-	end
-
-	local anchor = getAnchor(true)
-	if not anchor then
-		pickSpot()
-		anchor = getAnchor(true)
-		if not anchor then return end
-	end
-
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-
-	State.active = true
-	if onMontage then onMontage(true) end
-	local list = playList()
-	State.shotIndex = State.shuffle and list[math.random(#list)] or list[1]
-	State.elapsed = 0
-	State.savedFov = cam.FieldOfView
-	State.savedBarsBeforeRec = State.barsVisible
-	State.savedPanelVisible = panel.Visible
-
-	panel.Visible = false
-	setMontageUI(true)
-
-	local fade = Instance.new("Frame")
-	fade.Size = UDim2.fromScale(1, 1)
-	fade.BackgroundColor3 = Color3.new(0, 0, 0)
-	fade.BorderSizePixel = 0
-	fade.ZIndex = 50
-	fade.Parent = gui
-	TweenService:Create(fade, TweenInfo.new(0.7), { BackgroundTransparency = 1 }):Play()
-	task.delay(0.75, function() fade:Destroy() end)
-	setBars(not Config.hideBarsDuringRec)
-
-	if marker then
-		marker.Transparency = 1
-	end
-
-	cam.CameraType = Enum.CameraType.Scriptable
-	local s0 = SHOTS[State.shotIndex]
-	Walls.shot = 0
-	local firstCF = Walls.solve(anchor, s0.eval(anchor, 0, SHAPES[State.shapeIndex]))
-	cam.CFrame = firstCF * CFrame.Angles(0, 0, math.rad(Config.dutchTilt * s0.tiltScale))
-	statusLbl.Text = "REC: " .. s0.name
-	syncUI()
-
-	-- keep our own copy of the camera so a bike camera script can't drag it around
-	local myCF = cam.CFrame
-	local myFov = cam.FieldOfView
-	RunService:BindToRenderStep("MotorMontageCam", Enum.RenderPriority.Last.Value + 1, function()
-		cam.CFrame = myCF
-		cam.FieldOfView = myFov
-	end)
-
-	renderConn = RunService.RenderStepped:Connect(function(dt: number)
-		dt = math.min(dt, 0.05)
-		cam.CameraType = Enum.CameraType.Scriptable -- bike scripts may take the camera back
-		local curAnchor = getAnchor(false)
-		if not curAnchor then
-			stopMontage()
-			return
-		end
-
-		State.elapsed += dt
-		local justCut = false
-		local repeated = false
-		if State.elapsed >= Config.shotDuration then
-			State.elapsed = 0
-			local previous = State.shotIndex
-			State.shotIndex = nextShot()
-			justCut = true
-			repeated = previous == State.shotIndex
-			statusLbl.Text = "REC: " .. SHOTS[State.shotIndex].name
-		end
-
-		local t = math.clamp(State.elapsed / Config.shotDuration, 0, 1)
-		local smoothT = t * t * (3 - 2 * t)
-		local shot = SHOTS[State.shotIndex]
-		local safeCF, switched = Walls.solve(curAnchor, shot.eval(curAnchor, smoothT, SHAPES[State.shapeIndex]))
-		local goalCF = safeCF * CFrame.Angles(0, 0, math.rad(Config.dutchTilt * shot.tiltScale))
-
-		local alpha = math.clamp(1 - math.exp(-Config.smoothness * 60 * dt), 0, 1)
-		myCF = if (switched or repeated or (Config.hardCut and justCut)) then goalCF else myCF:Lerp(goalCF, alpha)
-
-		-- stops the smoothing from dragging the camera through a wall
-		local safePos = Walls.cast(curAnchor.Position + Vector3.new(0, 0.6, 0), myCF.Position)
-		myCF = myCF.Rotation + safePos
-		cam.CFrame = myCF
-
-		if Config.enableFovPulse then
-			local targetFov = Config.baseFov + shot.fovMin + (shot.fovMax - shot.fovMin) * smoothT
-			myFov = if (Config.hardCut and justCut)
-				then targetFov
-				else myFov + (targetFov - myFov) * alpha
-			cam.FieldOfView = myFov
-		end
-	end)
-end
-
--- ---------------------------------------------------------------------------
--- Actions & Input Bindings
--- ---------------------------------------------------------------------------
--- Phonk music: tries each ID until one loads
-local PHONK_IDS = {
-	"129098116998483", -- TOMA FUNK PHONK
-	"77701977147898", -- SHADOW PHONK BRAZIL
-	"126132092368935", -- MONTAGEM AURA
-	"131866006114988", -- ACELERA
-}
-local music = rootBag:Add(Instance.new("Sound"))
-music.Name = "MotorMontage_Phonk"
-music.Looped = true
-music.Volume = 0.8
-music.Parent = SoundService
-local musicOn = false
-local musicRequest = 0
-
-local function setMusic(play: boolean)
-	musicRequest += 1
-	local request = musicRequest
-	music:Stop()
-	if not play then return end
-	task.spawn(function()
-		for _, id in ipairs(PHONK_IDS) do
-			music.SoundId = "rbxassetid://" .. id
-			pcall(function() ContentProvider:PreloadAsync({ music }) end)
-			local started = os.clock()
-			while not music.IsLoaded and os.clock() - started < 4 do
-				task.wait(0.1)
-			end
-			if request ~= musicRequest then return end
-			if music.IsLoaded and music.TimeLength > 0 then
-				music.TimePosition = 0
-				music:Play()
-				statusLbl.Text = "Phonk music playing"
-				return
-			end
-		end
-		statusLbl.Text = "Phonk audio didn't load here"
-	end)
-end
-
-onMontage = function(running: boolean)
-	setMusic(running and musicOn) -- restarts the song with each montage
-end
-
-local function applySpeed(key: string, label: string, dur: number, smth: number, fov: number?, tilt: number?)
-	State.activeSpeedKey = key
-	Config.shotDuration = dur; setDurSlider(dur)
-	Config.smoothness = smth; setSmthSlider(smth)
-	if fov then Config.baseFov = fov; setFovSlider(fov) end
-	if tilt then Config.dutchTilt = tilt; setTiltSlider(tilt) end
-	Config.hardCut = false
-	statusLbl.Text = string.format("%s • Y: %+.1f", label, Config.elevationOffset)
-	syncUI()
-end
-
-local function applyPreset(name: string, dur: number, smth: number, fov: number, tilt: number, hard: boolean)
-	Config.shotDuration = dur; setDurSlider(dur)
-	Config.smoothness = smth; setSmthSlider(smth)
-	Config.baseFov = fov; setFovSlider(fov)
-	Config.dutchTilt = tilt; setTiltSlider(tilt)
-	Config.hardCut = hard
-	statusLbl.Text = "Preset: " .. name
-	syncUI()
-end
-
-local function adjustElevation(delta: number?)
-	Config.elevationOffset = if delta then math.clamp(Config.elevationOffset + delta, -30, 60) else 0
-	setElevSlider(Config.elevationOffset)
-	rebuildMarker()
-	statusLbl.Text = string.format("Spot Y: %+.1f", Config.elevationOffset)
-end
-
-rootBag:Add(btnStart.MouseButton1Click:Connect(function()
-	if State.active then stopMontage() else startMontage() end
-end))
-rootBag:Add(btnUnlock.MouseButton1Click:Connect(stopMontage))
-rootBag:Add(btnUnload.MouseButton1Click:Connect(function()
-	if _G.MotorMontageCleanup then
-		_G.MotorMontageCleanup()
-	end
-end))
-rootBag:Add(btnSpot.MouseButton1Click:Connect(pickSpot))
-rootBag:Add(btnVeh.MouseButton1Click:Connect(lockNearestVehicle))
-rootBag:Add(btnShape.MouseButton1Click:Connect(function()
-	State.shapeIndex = (State.shapeIndex % #SHAPES) + 1
-	rebuildMarker()
-	syncUI()
-end))
-rootBag:Add(btnHide.MouseButton1Click:Connect(function() setPlayersHidden(not State.playersHidden) end))
-rootBag:Add(btnBars.MouseButton1Click:Connect(function() setBars(not State.barsVisible) end))
-rootBag:Add(btnNext.MouseButton1Click:Connect(function()
-	if State.active then
-		State.elapsed = 0
-		State.shotIndex = nextShot()
-		statusLbl.Text = "REC: " .. SHOTS[State.shotIndex].name
-	end
-end))
-rootBag:Add(btnHardCut.MouseButton1Click:Connect(function()
-	Config.hardCut = not Config.hardCut
-	syncUI()
-end))
-rootBag:Add(btnRecBars.MouseButton1Click:Connect(function()
-	Config.hideBarsDuringRec = not Config.hideBarsDuringRec
-	syncUI()
-end))
-
-rootBag:Add(btnSlow.MouseButton1Click:Connect(function() applySpeed("slow", "Slow", 5.5, 0.10, nil, nil) end))
-rootBag:Add(btnMed.MouseButton1Click:Connect(function() applySpeed("med", "Medium", 3.8, 0.14, nil, nil) end))
-rootBag:Add(btnNorm.MouseButton1Click:Connect(function() applySpeed("norm", "Normal", 2.6, 0.20, nil, nil) end))
-rootBag:Add(btnDir.MouseButton1Click:Connect(function() applySpeed("dir", "Director", 4.4, 0.13, 56, 4) end))
-
-rootBag:Add(btnPresetPhonk.MouseButton1Click:Connect(function() applyPreset("Phonk", 1.8, 0.30, 52, 12, true) end))
-rootBag:Add(btnPresetClean.MouseButton1Click:Connect(function() applyPreset("Clean", 4.2, 0.12, 60, 3, false) end))
-rootBag:Add(btnPresetBeat.MouseButton1Click:Connect(function() applyPreset("Beat Cut", 1.3, 0.40, 50, 9, true) end))
-
-rootBag:Add(btnMusic.MouseButton1Click:Connect(function()
-	musicOn = not musicOn
-	btnMusic.Text = musicOn and "Phonk Music: ON" or "Phonk Music: OFF"
-	btnMusic.BackgroundColor3 = musicOn and Theme.success or Theme.elevated
-	setMusic(musicOn)
-end))
-rootBag:Add(btnUp.MouseButton1Click:Connect(function() adjustElevation(Config.elevationStep) end))
-rootBag:Add(btnDown.MouseButton1Click:Connect(function() adjustElevation(-Config.elevationStep) end))
-rootBag:Add(btnResetY.MouseButton1Click:Connect(function() adjustElevation(nil) end))
-
-rootBag:Add(UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-	local hum = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
-	local seated = hum ~= nil and hum.SeatPart ~= nil
-	-- bike scripts can claim keys while you sit; still ignore typing in chat
-	if gameProcessed and (not seated or UserInputService:GetFocusedTextBox()) then return end
-	local kc = input.KeyCode
-	if kc == Enum.KeyCode.RightShift or kc == Enum.KeyCode.Comma then
-		if not State.active then panel.Visible = not panel.Visible end
-	elseif kc == Enum.KeyCode.M then
-		if State.active then stopMontage() else startMontage() end
-	elseif kc == Enum.KeyCode.X then
-		stopMontage()
-	elseif kc == Enum.KeyCode.G then
-		pickSpot()
-	elseif kc == Enum.KeyCode.V then
-		lockNearestVehicle()
-	elseif kc == Enum.KeyCode.R then
-		State.shapeIndex = (State.shapeIndex % #SHAPES) + 1
-		rebuildMarker()
-		syncUI()
-	elseif kc == Enum.KeyCode.H then
-		setPlayersHidden(not State.playersHidden)
-	elseif kc == Enum.KeyCode.B then
-		setBars(not State.barsVisible)
-	elseif kc == Enum.KeyCode.C then
-		Config.hideBarsDuringRec = not Config.hideBarsDuringRec
-		syncUI()
-	elseif kc == Enum.KeyCode.N and State.active then
-		State.elapsed = 0
-		State.shotIndex = nextShot()
-		statusLbl.Text = "REC: " .. SHOTS[State.shotIndex].name
-	elseif kc == Enum.KeyCode.T then
-		adjustElevation(Config.elevationStep)
-	elseif kc == Enum.KeyCode.Y then
-		adjustElevation(-Config.elevationStep)
-	elseif kc == Enum.KeyCode.U then
-		adjustElevation(nil)
-	end
-end))
-
--- phones have no [M] key: double tap the screen to stop recording
-local lastTap = 0
-rootBag:Add(UserInputService.TouchTapInWorld:Connect(function(_, processed: boolean)
-	if processed or not State.active then return end
-	local now = os.clock()
-	if now - lastTap < 0.35 then
-		stopMontage()
-	end
-	lastTap = now
-end))
-
-local function watchSeat(char: Model)
-	local hum = char:WaitForChild("Humanoid", 5)
-	if hum and hum:IsA("Humanoid") then
-		rootBag:Add(hum.Seated:Connect(function()
-			task.delay(0.3, function()
-				if State.playersHidden then
-					setPlayersHidden(false)
-					setPlayersHidden(true)
-				end
-			end)
-		end))
-	end
-end
-if localPlayer.Character then
-	task.spawn(watchSeat, localPlayer.Character)
-end
-rootBag:Add(localPlayer.CharacterAdded:Connect(watchSeat))
-
-syncUI()
-
-_G.MotorMontageCleanup = function()
-	stopMontage()
-	setPlayersHidden(false)
-	hideBag:Destroy()
-	if marker then
-		marker:Destroy()
-		marker = nil
-	end
-	rootBag:Destroy()
-	_G.MotorMontageCleanup = nil
-end
+local function speed(key,dur,smth,fov,tilt)State.activeSpeedKey=key;Config.shotDuration=dur;setDur(dur);Config.smoothness=smth;setSmooth(smth);if fov then Config.baseFov=fov;setFov(fov)end;if tilt then Config.dutchTilt=tilt;setTilt(tilt)end;Config.hardCut=false;sync()end
+local function preset(dur,smth,fov,tilt,hard)Config.shotDuration=dur;setDur(dur);Config.smoothness=smth;setSmooth(smth);Config.baseFov=fov;setFov(fov);Config.dutchTilt=tilt;setTilt(tilt);Config.hardCut=hard;sync()end
+local function elevation(delta)Config.elevationOffset=math.clamp(delta and Config.elevationOffset+delta or 0,-30,60);setElevation(Config.elevationOffset);rebuildMarker()end
+local function shape()State.shapeIndex=State.shapeIndex%#SHAPES+1;rebuildMarker();sync()end
+local function nextManual()if State.active then State.elapsed=0;State.shotIndex=nextShot();status.Text="REC: "..SHOTS[State.shotIndex].name end end
+hook(startBtn.MouseButton1Click,function()if State.active then stop()else start()end end);hook(unlock.MouseButton1Click,stop);hook(spotBtn.MouseButton1Click,pickSpot);hook(vehicleBtn.MouseButton1Click,lockVehicle);hook(shapeBtn.MouseButton1Click,shape);hook(hideBtn.MouseButton1Click,function()setPlayersHidden(not State.playersHidden)end);hook(barsBtn.MouseButton1Click,function()setBars(not State.barsVisible)end);hook(nextBtn.MouseButton1Click,nextManual);hook(cutBtn.MouseButton1Click,function()Config.hardCut=not Config.hardCut;sync()end);hook(recBars.MouseButton1Click,function()Config.hideBarsDuringRec=not Config.hideBarsDuringRec;sync()end)
+hook(slow.MouseButton1Click,function()speed("slow",5.5,.10)end);hook(med.MouseButton1Click,function()speed("med",3.8,.14)end);hook(norm.MouseButton1Click,function()speed("norm",2.6,.20)end);hook(director.MouseButton1Click,function()speed("dir",4.4,.13,56,4)end)
+hook(phonkPreset.MouseButton1Click,function()preset(1.8,.30,52,12,true)end);hook(cleanPreset.MouseButton1Click,function()preset(4.2,.12,60,3,false)end);hook(beatPreset.MouseButton1Click,function()preset(1.3,.40,50,9,true)end)
+hook(musicBtn.MouseButton1Click,function()musicOn=not musicOn;musicBtn.Text=musicOn and "Phonk Music: ON" or "Phonk Music: OFF";musicBtn.BackgroundColor3=musicOn and Theme.success or Theme.elevated;setMusic(musicOn)end)
+hook(upBtn.MouseButton1Click,function()elevation(2)end);hook(downBtn.MouseButton1Click,function()elevation(-2)end);hook(resetY.MouseButton1Click,function()elevation(nil)end)
+hook(UIS.InputBegan,function(input,processed) local hum=player.Character and player.Character:FindFirstChildOfClass("Humanoid");local seated=hum and hum.SeatPart~=nil;if UIS:GetFocusedTextBox() or (processed and not seated)then return end;local k=input.KeyCode;if k==Enum.KeyCode.RightShift or k==Enum.KeyCode.Comma then if not State.active then panel.Visible=not panel.Visible end elseif k==Enum.KeyCode.M then if State.active then stop()else start()end elseif k==Enum.KeyCode.X then stop()elseif k==Enum.KeyCode.G then pickSpot()elseif k==Enum.KeyCode.V then lockVehicle()elseif k==Enum.KeyCode.R then shape()elseif k==Enum.KeyCode.H then setPlayersHidden(not State.playersHidden)elseif k==Enum.KeyCode.B then setBars(not State.barsVisible)elseif k==Enum.KeyCode.C then Config.hideBarsDuringRec=not Config.hideBarsDuringRec;sync()elseif k==Enum.KeyCode.N then nextManual()elseif k==Enum.KeyCode.T then elevation(2)elseif k==Enum.KeyCode.Y then elevation(-2)elseif k==Enum.KeyCode.U then elevation(nil)end end)
+local lastTap=0;hook(UIS.TouchTapInWorld,function(_,processed)if processed or not State.active then return end;local now=os.clock();if now-lastTap<.35 then stop()end;lastTap=now end)
+local function watchSeat(char)local hum=char:WaitForChild("Humanoid",5);if hum and hum:IsA("Humanoid")then hook(hum.Seated,function()task.delay(.3,function()if State.playersHidden then setPlayersHidden(false);setPlayersHidden(true)end end)end)end end
+if player.Character then task.spawn(watchSeat,player.Character)end;hook(player.CharacterAdded,watchSeat)
+_G.MotorMontageCleanup=function()stop();setPlayersHidden(false);clearHideConnections();if marker then marker:Destroy()end;for _,c in ipairs(connections)do c:Disconnect()end;table.clear(connections);music:Destroy();gui:Destroy();_G.MotorMontageCleanup=nil end
+hook(unload.MouseButton1Click,function()_G.MotorMontageCleanup()end)
+sync();syncScenes()
